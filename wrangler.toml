@@ -1,0 +1,10 @@
+name = "wecima-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+API_USER_AGENT = "okhttp/4.12.0"
+API_DEVICE_NAME = "Cloudflare Worker"
+# After deployment, set PUBLIC_BASE_URL to your actual workers.dev or custom domain.
+PUBLIC_BASE_URL = "https://wecima-api.YOUR_SUBDOMAIN.workers.dev"

@@ -1,0 +1,375 @@
+/**
+ * WeCima API bridge for Cloudflare Workers.
+ *
+ * Public endpoints:
+ *   GET /api/categories
+ *   GET /api/posts?page=1&category=... OR ?search=...
+ *   GET /api/movie/:id
+ *   GET /api/series/:id
+ *   GET /api/episode/:realid
+ *   GET /api/episodes?season_slug=...
+ *   GET /play/movie/:id
+ *   GET /play/episode/:realid
+ *
+ * /play/* returns a 302 redirect to a signed proxy URL. The proxy streams
+ * MP4 bytes or rewrites HLS playlists so every segment/key is proxied too.
+ */
+
+const API_BASE = "https://wecima.bar/api.php";
+const DEFAULT_UA = "okhttp/4.12.0";
+const TOKEN_TTL_SECONDS = 60 * 60;
+
+function corsHeaders(extra = {}) {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Range, Authorization",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+    ...extra,
+  };
+}
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: corsHeaders({
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...extra,
+    }),
+  });
+}
+
+function errorJson(message, status = 500) {
+  return json({ ok: false, error: message }, status);
+}
+
+function normalizePost(p = {}) {
+  const isSeries = Boolean(p.series_slug || p.season_slug);
+  return {
+    id: p.id ?? null,
+    realid: p.realid || p.id || null,
+    title: p.title || "",
+    thumbnail: p.thumbnail || "",
+    year: p["release-year"] || "",
+    is_series: isSeries,
+    series_slug: p.series_slug || "",
+    season_slug: p.season_slug || "",
+    meta: p.meta || {},
+  };
+}
+
+async function apiGet(params, env) {
+  const url = new URL(API_BASE);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      url.searchParams.set(key, String(value));
+    }
+  }
+
+  const headers = {
+    "User-Agent": env.API_USER_AGENT || DEFAULT_UA,
+    "X-App-Key": env.API_APP_KEY,
+    "X-App-Sig": env.API_APP_SIG,
+    "X-App-Chk": env.API_APP_CHK,
+    "X-Device-ID": env.API_DEVICE_ID,
+    "X-Device-Name": env.API_DEVICE_NAME || "Cloudflare Worker",
+    "Accept": "application/json",
+  };
+
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    headers,
+    signal: AbortSignal.timeout(20000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Upstream API returned HTTP ${response.status}`);
+  }
+  return await response.json();
+}
+
+function b64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function fromB64url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+
+async function hmacKey(secret) {
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+}
+
+async function makeProxyToken(targetUrl, ua, env) {
+  if (!env.PROXY_SECRET) throw new Error("Missing PROXY_SECRET secret");
+  const payload = {
+    u: targetUrl,
+    a: ua || env.API_USER_AGENT || DEFAULT_UA,
+    e: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+  };
+  const data = new TextEncoder().encode(JSON.stringify(payload));
+  const sig = await crypto.subtle.sign("HMAC", await hmacKey(env.PROXY_SECRET), data);
+  return `${b64url(data)}.${b64url(new Uint8Array(sig))}`;
+}
+
+async function readProxyToken(token, env) {
+  if (!env.PROXY_SECRET || !token || token.length > 12000) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  try {
+    const data = fromB64url(parts[0]);
+    const sig = fromB64url(parts[1]);
+    const valid = await crypto.subtle.verify("HMAC", await hmacKey(env.PROXY_SECRET), sig, data);
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(data));
+    if (!payload.u || !payload.e || payload.e < Math.floor(Date.now() / 1000)) return null;
+    const parsed = new URL(payload.u);
+    if (parsed.protocol !== "https:") return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function absoluteUrl(uri, base) {
+  try { return new URL(uri, base).toString(); } catch { return null; }
+}
+
+async function proxyRequest(request, token, env) {
+  const payload = await readProxyToken(token, env);
+  if (!payload) return new Response("Invalid or expired playback token", {
+    status: 403, headers: corsHeaders({ "Content-Type": "text/plain; charset=utf-8" })
+  });
+
+  const incoming = new URL(request.url);
+  const target = new URL(payload.u);
+  const headers = new Headers({
+    "User-Agent": payload.a || DEFAULT_UA,
+    "Accept": "*/*",
+  });
+  const range = request.headers.get("Range");
+  if (range) headers.set("Range", range);
+
+  let upstream;
+  try {
+    upstream = await fetch(target.toString(), {
+      method: request.method === "HEAD" ? "HEAD" : "GET",
+      headers,
+      redirect: "follow",
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (err) {
+    return new Response(`Upstream fetch failed: ${err.message}`, {
+      status: 502, headers: corsHeaders({ "Content-Type": "text/plain; charset=utf-8" })
+    });
+  }
+
+  const contentType = (upstream.headers.get("Content-Type") || "").toLowerCase();
+  const isPlaylist = contentType.includes("mpegurl") ||
+    /\.m3u8(?:$|[?#])/i.test(target.pathname + target.search);
+
+  if (isPlaylist && request.method !== "HEAD") {
+    const playlist = await upstream.text();
+    const rewritten = [];
+    for (const line of playlist.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        rewritten.push(line);
+        continue;
+      }
+
+      // Rewrite URI="..." attributes used by encryption keys and alternate tracks.
+      if (trimmed.startsWith("#")) {
+        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env);
+        rewritten.push(replaced);
+      } else {
+        const absolute = absoluteUrl(trimmed, target.toString());
+        if (!absolute) {
+          rewritten.push(line);
+        } else {
+          const childToken = await makeProxyToken(absolute, payload.a, env);
+          rewritten.push(`/proxy?t=${encodeURIComponent(childToken)}`);
+        }
+      }
+    }
+
+    return new Response(rewritten.join("\n"), {
+      status: upstream.ok ? 200 : upstream.status,
+      headers: corsHeaders({
+        "Content-Type": "application/vnd.apple.mpegurl; charset=utf-8",
+        "Cache-Control": "no-store",
+      }),
+    });
+  }
+
+  const outHeaders = corsHeaders({
+    "Content-Type": upstream.headers.get("Content-Type") || "application/octet-stream",
+    "Cache-Control": "no-store",
+  });
+  for (const name of ["Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"]) {
+    const value = upstream.headers.get(name);
+    if (value) outHeaders[name] = value;
+  }
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: upstream.status,
+    headers: outHeaders,
+  });
+}
+
+async function rewriteUriAttributes(line, base, ua, env) {
+  const matches = [...line.matchAll(/URI="([^"]+)"/g)];
+  if (!matches.length) return line;
+  let output = line;
+  for (const match of matches) {
+    const absolute = absoluteUrl(match[1], base);
+    if (!absolute) continue;
+    const token = await makeProxyToken(absolute, ua, env);
+    output = output.replace(match[0], `URI="/proxy?t=${encodeURIComponent(token)}"`);
+  }
+  return output;
+}
+
+async function findPostById(id, env) {
+  const data = await apiGet({ action: "posts", id }, env);
+  const posts = data.posts || [];
+  return posts.length ? normalizePost(posts[0]) : null;
+}
+
+async function makePlayResponse(kind, realid, env) {
+  // The stable play URL carries the upstream realid, so no second lookup is needed.
+  const stream = await apiGet({ action: "stream", realid }, env);
+  if (!stream.url) return errorJson("لم يتم العثور على رابط تشغيل", 404);
+
+  const token = await makeProxyToken(stream.url, stream.user_agent || "", env);
+  const playUrl = `${new URL(env.PUBLIC_BASE_URL || "https://example.workers.dev").origin}/proxy?t=${encodeURIComponent(token)}`;
+
+  return new Response(null, {
+    status: 302,
+    headers: corsHeaders({
+      "Location": playUrl,
+      "Cache-Control": "no-store",
+    }),
+  });
+}
+
+async function handle(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders() });
+  }
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return errorJson("Method not allowed", 405);
+  }
+
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  try {
+    if (path === "/health") {
+      return json({ ok: true, service: "wecima-cloudflare", timestamp: new Date().toISOString() });
+    }
+
+    if (path === "/api/categories") {
+      return json(await apiGet({ action: "categories" }, env));
+    }
+
+    if (path === "/api/posts") {
+      const params = {
+        action: "posts",
+        page: url.searchParams.get("page") || "1",
+        per_page: "20",
+      };
+      const search = (url.searchParams.get("search") || "").trim();
+      const category = (url.searchParams.get("category") || "").trim();
+      if (search) params.search = search;
+      else if (category) params.category = category;
+      else params.type = "all";
+
+      const data = await apiGet(params, env);
+      const posts = (data.posts || []).map(normalizePost);
+      return json({
+        posts,
+        total: data.total ?? posts.length,
+        total_pages: data.total_pages ?? 1,
+        page: data.page ?? 1,
+      });
+    }
+
+    if (path === "/api/episodes") {
+      const slug = url.searchParams.get("season_slug") || "";
+      if (!slug) return errorJson("season_slug is required", 400);
+      const data = await apiGet({
+        action: "posts", season_slug: slug, page: "1", per_page: "100"
+      }, env);
+      const eps = (data.posts || []).map(normalizePost);
+      eps.sort((a, b) => Number(a.meta?.number || 0) - Number(b.meta?.number || 0));
+      return json(eps);
+    }
+
+    const movieMatch = path.match(/^\/api\/movie\/([^/]+)$/);
+    if (movieMatch) {
+      const post = await findPostById(decodeURIComponent(movieMatch[1]), env);
+      if (!post) return errorJson("Movie not found", 404);
+      return json({
+        ok: true, type: "movie", item: post,
+        play_url: `${url.origin}/play/movie/${encodeURIComponent(post.realid || post.id)}`,
+      });
+    }
+
+    const seriesMatch = path.match(/^\/api\/series\/([^/]+)$/);
+    if (seriesMatch) {
+      const post = await findPostById(decodeURIComponent(seriesMatch[1]), env);
+      if (!post) return errorJson("Series not found", 404);
+      let seasons = [];
+      if (post.series_slug) {
+        seasons = await apiGet({ action: "seasons", series_slug: post.series_slug }, env);
+        if (!Array.isArray(seasons)) seasons = [];
+      }
+      return json({
+        ok: true, type: "series", item: post, seasons,
+        episodes_api: `${url.origin}/api/episodes?season_slug=`,
+      });
+    }
+
+    const episodeMatch = path.match(/^\/api\/episode\/([^/]+)$/);
+    if (episodeMatch) {
+      const id = decodeURIComponent(episodeMatch[1]);
+      const post = await findPostById(id, env);
+      if (!post) return errorJson("Episode not found", 404);
+      return json({
+        ok: true, type: "episode", item: post,
+        play_url: `${url.origin}/play/episode/${encodeURIComponent(post.realid || post.id)}`,
+      });
+    }
+
+    const playMovie = path.match(/^\/play\/movie\/([^/]+)$/);
+    if (playMovie) return await makePlayResponse("movie", decodeURIComponent(playMovie[1]), env);
+
+    const playEpisode = path.match(/^\/play\/episode\/([^/]+)$/);
+    if (playEpisode) return await makePlayResponse("episode", decodeURIComponent(playEpisode[1]), env);
+
+    if (path === "/proxy") {
+      return await proxyRequest(request, url.searchParams.get("t"), env);
+    }
+
+    return errorJson("Not found", 404);
+  } catch (err) {
+    return errorJson(err?.message || "Internal error", 500);
+  }
+}
+
+export default {
+  fetch(request, env) {
+    return handle(request, env);
+  },
+};

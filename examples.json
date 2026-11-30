@@ -1,0 +1,36 @@
+{
+  "movie_api": {
+    "ok": true,
+    "type": "movie",
+    "item": {
+      "id": "12345",
+      "realid": "12345",
+      "title": "Movie title",
+      "thumbnail": "https://example.com/poster.jpg",
+      "year": "2026",
+      "is_series": false,
+      "series_slug": "",
+      "season_slug": "",
+      "meta": {}
+    },
+    "play_url": "https://YOUR_WORKER.workers.dev/play/movie/12345"
+  },
+  "episode_api": {
+    "ok": true,
+    "type": "episode",
+    "item": {
+      "id": "67890",
+      "realid": "67890",
+      "title": "Episode title",
+      "thumbnail": "",
+      "year": "",
+      "is_series": true,
+      "series_slug": "series-slug",
+      "season_slug": "season-slug",
+      "meta": {
+        "number": "1"
+      }
+    },
+    "play_url": "https://YOUR_WORKER.workers.dev/play/episode/67890"
+  }
+}
