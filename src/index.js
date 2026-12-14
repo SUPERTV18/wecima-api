@@ -73,8 +73,7 @@ async function apiGet(params, env) {
     "X-App-Sig": env.API_APP_SIG,
     "X-App-Chk": env.API_APP_CHK,
     "X-Device-ID": env.API_DEVICE_ID,
-    "X-Device-Name": env.API_DEVICE_NAME || "Cloudflare Worker",
-    "Accept": "application/json",
+    "X-Device-Name": env.API_DEVICE_NAME || "Samsung SM-S901B",
   };
 
   const response = await fetch(url.toString(), {
