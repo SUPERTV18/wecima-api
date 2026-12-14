@@ -84,7 +84,9 @@ async function apiGet(params, env) {
   });
 
   if (!response.ok) {
-    throw new Error(`Upstream API returned HTTP ${response.status}`);
+    const contentType = response.headers.get("Content-Type") || "unknown";
+    const body = (await response.text().catch(() => "")).replace(/\\s+/g, " ").slice(0, 600);
+    throw new Error(`Upstream API returned HTTP ${response.status}; content-type=${contentType}; body=${body || "(empty)"}`);
   }
   return await response.json();
 }
