@@ -257,7 +257,7 @@ async function makePlayResponse(kind, realid, env, requestUrl) {
   const stream = await apiGet({ action: "stream", realid }, env);
   if (!stream.url) return errorJson("لم يتم العثور على رابط تشغيل", 404);
 
-  const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "";
+  const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "https://wecima.bar/";
   const token = await makeProxyToken(stream.url, stream.user_agent || "", env, referer);
   const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : new URL(requestUrl).origin;
   const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}`;
