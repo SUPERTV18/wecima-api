@@ -307,9 +307,9 @@ async function handle(request, env) {
       const category = (url.searchParams.get("category") || "").trim();
       if (search) params.search = search;
       else if (category) {
-        // The categories endpoint may expose a numeric ID as well as a slug.
-        // Resolve the selected slug to its ID first, then fall back to the
-        // original slug if the upstream API does not return matches.
+        // Category slugs from the source are already URL-encoded. Try the
+        // decoded form exactly as the original Python client does, then the
+        // space-separated form, then the original encoded slug.
         const categoriesData = await apiGet({ action: "categories" }, env);
         const categories = Array.isArray(categoriesData)
           ? categoriesData
@@ -319,17 +319,20 @@ async function handle(request, env) {
           let decodedSlug = rawSlug;
           try { decodedSlug = decodeURIComponent(rawSlug); } catch {}
           return rawSlug === category || decodedSlug === category ||
-            String(item.id || "") === category || String(item.name || "").trim() === category;
+            decodedSlug.replace(/\\+/g, " ") === category ||
+            String(item.name || "").trim() === category;
         });
 
-        const categoryId = selected?.id;
-        let filteredParams = { ...params, category: categoryId ? String(categoryId) : category };
-        let data = await apiGet(filteredParams, env);
-
-        if ((!Array.isArray(data.posts) || data.posts.length === 0) &&
-            categoryId && String(categoryId) !== category) {
-          filteredParams = { ...params, category };
-          data = await apiGet(filteredParams, env);
+        const rawSlug = selected ? String(selected.slug || "") : "";
+        const candidates = [...new Set([
+          category,
+          category.replace(/\\+/g, " "),
+          rawSlug,
+        ].filter(Boolean))];
+        let data = { posts: [] };
+        for (const candidate of candidates) {
+          data = await apiGet({ ...params, category: candidate }, env);
+          if (Array.isArray(data.posts) && data.posts.length) break;
         }
 
         const posts = (data.posts || []).map(normalizePost);
