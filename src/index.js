@@ -247,13 +247,14 @@ async function findPostById(id, env) {
   return posts.length ? normalizePost(posts[0]) : null;
 }
 
-async function makePlayResponse(kind, realid, env) {
+async function makePlayResponse(kind, realid, env, requestUrl) {
   // The stable play URL carries the upstream realid, so no second lookup is needed.
   const stream = await apiGet({ action: "stream", realid }, env);
   if (!stream.url) return errorJson("لم يتم العثور على رابط تشغيل", 404);
 
   const token = await makeProxyToken(stream.url, stream.user_agent || "", env);
-  const playUrl = `${new URL(env.PUBLIC_BASE_URL || "https://example.workers.dev").origin}/proxy?t=${encodeURIComponent(token)}`;
+  const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : new URL(requestUrl).origin;
+  const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}`;
 
   return new Response(null, {
     status: 302,
@@ -394,10 +395,10 @@ async function handle(request, env) {
     }
 
     const playMovie = path.match(/^\/play\/movie\/([^/]+)$/);
-    if (playMovie) return await makePlayResponse("movie", decodeURIComponent(playMovie[1]), env);
+    if (playMovie) return await makePlayResponse("movie", decodeURIComponent(playMovie[1]), env, request.url);
 
     const playEpisode = path.match(/^\/play\/episode\/([^/]+)$/);
-    if (playEpisode) return await makePlayResponse("episode", decodeURIComponent(playEpisode[1]), env);
+    if (playEpisode) return await makePlayResponse("episode", decodeURIComponent(playEpisode[1]), env, request.url);
 
     if (path === "/proxy") {
       return await proxyRequest(request, url.searchParams.get("t"), env);
