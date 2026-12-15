@@ -318,13 +318,13 @@ async function handle(request, env) {
           try { decodedSlug = decodeURIComponent(rawSlug); } catch {}
           return rawSlug === category ||
             decodedSlug === category ||
-            decodedSlug.replace(/\\+/g, " ") === category ||
+            decodedSlug.replace(/\+/g, " ") === category ||
             String(item.name || "").trim() === category;
         });
 
         params.category = selected
           ? String(selected.name || "").trim()
-          : category.replace(/\\+/g, " ");
+          : category.replace(/\+/g, " ");
 
         const data = await apiGet(params, env);
         const posts = (data.posts || []).map(normalizePost);
