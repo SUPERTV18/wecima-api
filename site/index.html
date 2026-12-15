@@ -5,65 +5,83 @@
 <meta name="theme-color" content="#100d19"><title>Super TV | أفلام ومسلسلات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#080a12;--surface:#111522;--surface2:#171d2d;--line:rgba(255,255,255,.09);--purple:#8b5cf6;--cyan:#45d6d0;--gold:#f6c96b;--muted:#9ba5b8;--text:#f7f8fc}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 78% -12%,rgba(105,64,190,.28),transparent 34%),radial-gradient(ellipse at 5% 30%,rgba(35,123,139,.12),transparent 30%),var(--bg);color:var(--text);font-family:Cairo,Arial,sans-serif}
-body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.13;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,black,transparent 75%)}
-header{position:sticky;top:0;z-index:20;background:rgba(8,10,18,.82);backdrop-filter:blur(22px);border-bottom:1px solid var(--line)}
-.top{max-width:1440px;margin:auto;padding:14px clamp(16px,4vw,48px);display:flex;align-items:center;gap:24px}
-.logo{display:flex;align-items:center;gap:9px;font-size:22px;font-weight:900;letter-spacing:1.5px;color:#fff;white-space:nowrap}
-.logo:before{content:"S";display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,var(--purple),#4d36a5);box-shadow:0 7px 24px #7046d855;color:#fff;font-size:22px}
+:root{color-scheme:dark;--bg:#080b13;--panel:#111827;--panel2:#171f30;--line:#263146;--violet:#8b5cf6;--mint:#43d9c5;--gold:#f3c96b;--muted:#9aa8bd;--white:#f7f8fc}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 75% -15%,#43256b55,transparent 38%),radial-gradient(ellipse at 0 45%,#0d596033,transparent 30%),var(--bg);color:var(--white);font-family:Cairo,Arial,sans-serif;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(120deg,transparent 48%,#ffffff03 49%,transparent 50%);background-size:8px 8px;opacity:.4}
+header{position:sticky;top:0;z-index:30;background:#090d16eF;border-bottom:1px solid #ffffff12;backdrop-filter:blur(20px)}
+.top{max-width:1500px;margin:auto;padding:12px clamp(14px,3vw,42px);display:flex;align-items:center;gap:26px}
+.logo{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:900;letter-spacing:1.4px;white-space:nowrap}
+.logo:before{content:"S";width:39px;height:39px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#b08aff,#6240bd);box-shadow:0 7px 25px #8758ef55;color:white;font-size:23px}
 .logo span{color:var(--gold)}
-.search{margin-right:auto;display:flex;gap:8px;width:min(460px,48vw)}
-.search input{width:100%;min-width:0;background:#151a28;border:1px solid var(--line);border-radius:14px;padding:11px 16px;color:white;font:inherit;outline:none;transition:.2s}
-.search input:focus{border-color:#9b7af5;box-shadow:0 0 0 3px #8b5cf626}
-.search button,.btn{border:1px solid transparent;border-radius:13px;background:linear-gradient(135deg,#9b70ff,#7046d6);color:white;padding:10px 19px;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 8px 24px #7046d633;transition:transform .2s,filter .2s}
+.search{margin-right:auto;display:flex;gap:9px;width:min(490px,48vw)}
+.search input{flex:1;min-width:0;background:#141d2b;border:1px solid #ffffff16;border-radius:13px;padding:11px 16px;color:white;font:inherit;outline:none}
+.search input:focus{border-color:#9b7af5;box-shadow:0 0 0 3px #8b5cf622}
+.search button,.btn{border:0;border-radius:12px;background:linear-gradient(130deg,#9a72ff,#6944c7);color:white;padding:10px 20px;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 8px 25px #7046d633;transition:.2s}
 .search button:hover,.btn:hover{filter:brightness(1.12);transform:translateY(-2px)}
-.wrap{position:relative;max-width:1440px;margin:0 auto;padding:30px clamp(16px,4vw,48px) 0}
-.hero{position:relative;isolation:isolate;overflow:hidden;min-height:230px;padding:clamp(25px,5vw,54px);border:1px solid rgba(255,255,255,.12);border-radius:26px;background:radial-gradient(ellipse at 78% 35%,rgba(139,92,246,.38),transparent 42%),linear-gradient(112deg,#17172b 0%,#17172a 48%,#10252c 100%);margin-bottom:30px;box-shadow:0 22px 70px #0005}
-.hero:after{content:"";position:absolute;z-index:-1;width:280px;height:280px;border:1px solid #ffffff18;border-radius:50%;right:9%;top:-105px;box-shadow:0 0 0 28px #ffffff08,0 0 0 58px #ffffff05}
-.hero:before{content:"";position:absolute;z-index:-1;width:170px;height:170px;border-radius:50%;right:calc(9% + 55px);top:-50px;background:linear-gradient(145deg,#a78bfa55,#35d5ca22);filter:blur(2px)}
-.hero h1{max-width:700px;margin:0 0 10px;font-size:clamp(27px,4.4vw,48px);font-weight:900;line-height:1.35;letter-spacing:-.7px}
-.hero p{max-width:610px;color:#c0c5d2;margin:0;font-size:15px;line-height:2}
-.filters{display:flex;gap:10px;overflow:auto;padding:3px 1px 20px;scrollbar-width:thin;scrollbar-color:#51436e transparent}
-.chip{white-space:nowrap;border:1px solid var(--line);background:rgba(19,24,37,.88);color:#cbd1df;padding:9px 17px;border-radius:999px;cursor:pointer;font:inherit;font-size:13px;font-weight:700;transition:.2s}
-.chip:hover{border-color:#9b7af5;color:white;background:#201b32}
-.chip.active{background:linear-gradient(120deg,#8b5cf6,#5e46bd);border-color:transparent;color:white;box-shadow:0 6px 20px #7046d644}
-.sectionhead{display:flex;align-items:center;justify-content:space-between;margin:10px 0 18px;gap:12px}
-.sectionhead h2{font-size:clamp(19px,2.4vw,25px);margin:0;font-weight:900}
-.sectionhead h2:before{content:"";display:inline-block;width:4px;height:22px;border-radius:5px;background:var(--gold);margin-left:11px;vertical-align:-4px}
+.wrap{max-width:1500px;margin:auto;padding:28px clamp(14px,3vw,42px) 0}
+.hero{position:relative;overflow:hidden;isolation:isolate;min-height:270px;display:flex;align-items:center;padding:clamp(26px,5vw,58px);border:1px solid #ffffff18;border-radius:25px;background:linear-gradient(105deg,#171c31 0%,#21183b 55%,#102b31 100%);box-shadow:0 25px 70px #0005;margin-bottom:30px}
+.hero:before{content:"";position:absolute;z-index:-1;width:360px;height:360px;border:1px solid #ffffff20;border-radius:50%;right:7%;top:-165px;box-shadow:0 0 0 35px #ffffff08,0 0 0 75px #ffffff05,0 0 0 115px #ffffff03}
+.hero:after{content:"";position:absolute;z-index:-1;width:210px;height:210px;border-radius:50%;right:calc(7% + 75px);top:20px;background:radial-gradient(circle at 35% 35%,#d6c2ff88,#8053c855 48%,transparent 72%);filter:blur(3px)}
+.hero h1{max-width:700px;margin:0 0 12px;font-size:clamp(28px,4.5vw,49px);line-height:1.35;font-weight:900}
+.hero p{max-width:600px;margin:0;color:#c3c9d8;font-size:15px;line-height:2}
+.catalog-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:25px;align-items:start}
+.category-panel{position:sticky;top:88px;background:linear-gradient(155deg,#151e2e,#101723);border:1px solid var(--line);border-radius:19px;padding:18px;max-height:calc(100vh - 110px);overflow:auto}
+.category-title{font-size:15px;font-weight:900;margin:0 0 14px;display:flex;align-items:center;gap:9px}
+.category-title:before{content:"";width:4px;height:18px;background:var(--gold);border-radius:5px}
+.filters{display:flex;flex-direction:column;gap:7px}
+.chip{width:100%;text-align:right;white-space:nowrap;border:1px solid transparent;background:transparent;color:#aeb9ca;padding:10px 12px;border-radius:11px;cursor:pointer;font:inherit;font-size:13px;font-weight:700;transition:.18s}
+.chip:before{content:"";display:inline-block;width:6px;height:6px;margin-left:10px;border-radius:50%;background:#526078;vertical-align:2px}
+.chip:hover{background:#ffffff08;color:white;border-color:#ffffff0c}
+.chip.active{background:linear-gradient(100deg,#8b5cf62b,#8b5cf610);border-color:#9872ed55;color:#fff}
+.chip.active:before{background:var(--gold);box-shadow:0 0 10px #f3c96b88}
+.catalog-main{min-width:0}
+.sectionhead{display:flex;align-items:center;justify-content:space-between;margin:4px 0 18px;gap:12px}
+.sectionhead h2{font-size:clamp(20px,2.5vw,26px);margin:0;font-weight:900}
+.sectionhead h2:before{content:"";display:inline-block;width:4px;height:23px;border-radius:5px;background:var(--mint);margin-left:11px;vertical-align:-4px}
 .muted{color:var(--muted);font-size:13px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:22px}
-.item{position:relative;min-width:0;background:linear-gradient(160deg,#171d2b,#101521);border:1px solid var(--line);border-radius:17px;overflow:hidden;cursor:pointer;transition:transform .25s,border-color .25s,box-shadow .25s}
-.item:hover{transform:translateY(-7px);border-color:#9270e8;box-shadow:0 18px 38px #0008,0 0 0 1px #9270e822}
-.poster{width:100%;aspect-ratio:2/2.85;object-fit:cover;background:linear-gradient(135deg,#242b3d,#171b29);display:block;transition:transform .45s}
-.item:hover .poster{transform:scale(1.035)}
-.info{position:relative;padding:12px 13px 14px;background:linear-gradient(180deg,transparent,#111522 12%)}
-.name{font-weight:800;font-size:14px;line-height:1.75;min-height:48px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.meta{color:#9da8bb;font-size:12px;margin-top:7px}
-.empty,.loading{padding:52px 20px;text-align:center;color:var(--muted);grid-column:1/-1;background:#111522;border:1px dashed #343b4d;border-radius:18px}
-.pager{display:flex;justify-content:center;align-items:center;gap:14px;padding:30px}
-.pager button:disabled{opacity:.35;cursor:not-allowed}
-.detail{display:grid;grid-template-columns:minmax(170px,260px) 1fr;gap:28px;background:linear-gradient(140deg,#171d2b,#101521);border:1px solid var(--line);padding:clamp(16px,3vw,28px);border-radius:22px;box-shadow:0 20px 55px #0005}
-.detail img{width:100%;max-height:390px;object-fit:cover;border-radius:15px;box-shadow:0 12px 30px #0006}
-.detail h2{margin:0 0 10px;font-size:clamp(21px,3vw,30px);line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+.item{min-width:0;position:relative;background:#121a28;border:1px solid #ffffff12;border-radius:15px;overflow:hidden;cursor:pointer;transition:transform .23s,border-color .23s,box-shadow .23s}
+.item:hover{transform:translateY(-6px);border-color:#9a78ec;box-shadow:0 18px 36px #0008}
+.poster{width:100%;aspect-ratio:2/2.85;display:block;object-fit:cover;background:linear-gradient(145deg,#273247,#141b29);transition:transform .45s}
+.item:hover .poster{transform:scale(1.045)}
+.info{padding:10px 12px 13px;background:linear-gradient(180deg,#141c2a,#101722)}
+.name{font-size:13px;font-weight:800;line-height:1.7;min-height:44px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{font-size:11px;color:#9eabc0;margin-top:5px}
+.empty,.loading{grid-column:1/-1;padding:48px 18px;text-align:center;color:var(--muted);background:#111a27;border:1px dashed #344057;border-radius:16px}
+.pager{display:flex;justify-content:center;align-items:center;gap:14px;padding:28px}
+.pager button:disabled{opacity:.3;cursor:not-allowed}
+.detail{display:grid;grid-template-columns:minmax(190px,280px) 1fr;gap:28px;background:linear-gradient(145deg,#182235,#101722);border:1px solid var(--line);padding:clamp(16px,3vw,30px);border-radius:21px}
+.detail img{width:100%;max-height:420px;object-fit:cover;border-radius:14px;box-shadow:0 15px 35px #0007}
+.detail h2{font-size:clamp(22px,3vw,32px);margin:0 0 12px;line-height:1.5}
 .detail h3,#episodes h3{font-size:19px;margin:24px 0 12px}
-.season{background:#1a2030;border:1px solid var(--line);padding:14px 17px;border-radius:13px;margin:10px 0;cursor:pointer;transition:.2s}
-.season:hover{border-color:var(--purple);background:#211b34}
-.episode{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;margin:8px 0;background:#131927;border:1px solid var(--line);border-radius:12px}
+.season{background:#182235;border:1px solid #ffffff12;padding:14px 17px;border-radius:12px;margin:9px 0;cursor:pointer;transition:.2s}
+.season:hover{border-color:var(--violet);background:#211d38}
+.episode{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin:8px 0;background:#131d2c;border:1px solid #ffffff12;border-radius:12px}
 .episode button{padding:7px 15px}
-.back{background:#171d2b;border:1px solid var(--line);color:white;border-radius:11px;padding:9px 16px;cursor:pointer;margin-bottom:16px;font:inherit;font-weight:700;transition:.2s}
-.back:hover{border-color:var(--purple);background:#211b34}
-footer{position:relative;text-align:center;color:#778196;padding:34px 16px;border-top:1px solid var(--line);margin-top:55px;font-size:13px}
-@media(max-width:760px){.top{gap:14px}.wrap{padding-top:20px}.hero{min-height:190px;margin-bottom:22px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.item{border-radius:13px}.info{padding:9px}.name{font-size:12px;min-height:43px}.meta{font-size:11px}}
-@media(max-width:520px){.top{flex-wrap:wrap;padding:12px 15px}.logo{font-size:19px}.logo:before{width:34px;height:34px}.search{width:100%;margin:0}.search input{flex:1}.search button{padding:9px 14px}.wrap{padding-left:13px;padding-right:13px}.hero{padding:23px 20px;border-radius:20px}.hero h1{font-size:27px}.hero p{font-size:13px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.poster{aspect-ratio:2/2.8}.detail{grid-template-columns:105px 1fr;gap:14px;padding:12px}.detail img{border-radius:11px}.detail h2{font-size:18px}.episode{font-size:12px;padding:10px}.episode button{font-size:11px;padding:6px 10px}.filters{margin-left:-2px;margin-right:-2px}}
-@media(min-width:1200px){.grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.back{background:#192335;border:1px solid var(--line);color:white;border-radius:10px;padding:9px 16px;cursor:pointer;margin-bottom:16px;font:inherit;font-weight:700}
+.back:hover{border-color:var(--violet)}
+footer{margin-top:55px;padding:30px 15px;text-align:center;color:#7f8ba0;border-top:1px solid #ffffff12;font-size:13px}
+@media(max-width:1100px){.catalog-layout{grid-template-columns:210px minmax(0,1fr)}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.top{gap:14px}.wrap{padding-top:18px}.hero{min-height:210px;margin-bottom:20px}.catalog-layout{display:block}.category-panel{position:static;max-height:none;margin-bottom:20px;padding:13px}.category-title{margin-bottom:9px}.filters{flex-direction:row;overflow:auto;padding-bottom:3px}.chip{width:auto;flex:none;padding:8px 12px}.chip:before{display:none}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.info{padding:8px}.name{font-size:12px;min-height:42px}.meta{font-size:10px}}
+@media(max-width:520px){.top{flex-wrap:wrap;padding:11px 14px}.logo{font-size:19px}.logo:before{width:34px;height:34px}.search{width:100%;margin:0}.search input{width:100%}.search button{padding:9px 14px}.wrap{padding-left:12px;padding-right:12px}.hero{padding:23px 19px;border-radius:19px}.hero h1{font-size:27px}.hero p{font-size:13px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.poster{aspect-ratio:2/2.8}.detail{grid-template-columns:105px 1fr;gap:13px;padding:12px}.detail img{border-radius:10px}.detail h2{font-size:18px}.episode{font-size:12px;padding:9px}.episode button{font-size:11px;padding:6px 10px}}
+
 </style></head>
-<body><header><div class="top"><div class="logo">SUPER <span>TV</span></div><div class="search"><input id="search" placeholder="ابحث عن فيلم أو مسلسل..."><button id="searchBtn">بحث</button></div></div></header>
-<main class="wrap"><section class="hero"><h1>عالم الأفلام والمسلسلات</h1><p>اكتشف أحدث الأفلام والمسلسلات وتابع تفاصيل المواسم والحلقات.</p></section>
-<nav class="filters" id="categories"><button class="chip active" data-cat="">الكل</button></nav>
-<div id="listing"><div class="sectionhead"><h2 id="heading">أحدث الأعمال</h2><span class="muted" id="count"></span></div><div class="grid" id="grid"><div class="loading">جارٍ تحميل المحتوى...</div></div><div class="pager"><button class="chip" id="prev">السابق</button><span class="muted" id="pageLabel">1</span><button class="chip" id="next">التالي</button></div></div>
-<div id="details" hidden></div></main><footer>Super TV · المحتوى والبيانات تُجلب مباشرة من واجهة WeCima API</footer>
+<body>
+<header><div class="top">
+  <div class="logo">SUPER <span>TV</span></div>
+  <div class="search"><input id="search" placeholder="ابحث عن فيلم أو مسلسل..."><button id="searchBtn">بحث</button></div>
+</div></header>
+<main class="wrap">
+  <section class="hero"><div><h1>كل الحكايات… في مكان واحد</h1><p>اكتشف عالماً من الأفلام والمسلسلات. تصفّح مكتبتنا، اختر عملك المفضل، واستمتع بتفاصيل المواسم والحلقات.</p></div></section>
+  <div class="catalog-layout">
+    <aside class="category-panel"><h2 class="category-title">تصفّح الأقسام</h2><nav class="filters" id="categories"><button class="chip active" data-cat="">كل الأعمال</button></nav></aside>
+    <section class="catalog-main">
+      <div id="listing"><div class="sectionhead"><h2 id="heading">أحدث الأعمال</h2><span class="muted" id="count"></span></div><div class="grid" id="grid"><div class="loading">جارٍ تحميل المحتوى...</div></div><div class="pager"><button class="chip" id="prev">السابق</button><span class="muted" id="pageLabel">1</span><button class="chip" id="next">التالي</button></div></div>
+      <div id="details" hidden></div>
+    </section>
+  </div>
+</main>
+<footer>SUPER TV <span style="color:#f3c96b">·</span> تجربة مشاهدة بتصميم مختلف</footer>
 <script>
 const API='https://stv.we-cima.workers.dev';let page=1,category='',searchTerm='',totalPages=1;
 const $=id=>document.getElementById(id);
