@@ -319,14 +319,14 @@ async function handle(request, env) {
           let decodedSlug = rawSlug;
           try { decodedSlug = decodeURIComponent(rawSlug); } catch {}
           return rawSlug === category || decodedSlug === category ||
-            decodedSlug.replace(/\\+/g, " ") === category ||
+            decodedSlug.replace(/\+/g, " ") === category ||
             String(item.name || "").trim() === category;
         });
 
         const rawSlug = selected ? String(selected.slug || "") : "";
         const candidates = [...new Set([
           category,
-          category.replace(/\\+/g, " "),
+          category.replace(/\+/g, " "),
           rawSlug,
         ].filter(Boolean))];
         let data = { posts: [] };
