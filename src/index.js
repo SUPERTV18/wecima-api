@@ -306,8 +306,40 @@ async function handle(request, env) {
       const search = (url.searchParams.get("search") || "").trim();
       const category = (url.searchParams.get("category") || "").trim();
       if (search) params.search = search;
-      else if (category) params.category = category;
-      else params.type = "all";
+      else if (category) {
+        // The categories endpoint may expose a numeric ID as well as a slug.
+        // Resolve the selected slug to its ID first, then fall back to the
+        // original slug if the upstream API does not return matches.
+        const categoriesData = await apiGet({ action: "categories" }, env);
+        const categories = Array.isArray(categoriesData)
+          ? categoriesData
+          : (categoriesData.categories || categoriesData.data || []);
+        const selected = categories.find((item) => {
+          const rawSlug = String(item.slug || "");
+          let decodedSlug = rawSlug;
+          try { decodedSlug = decodeURIComponent(rawSlug); } catch {}
+          return rawSlug === category || decodedSlug === category ||
+            String(item.id || "") === category || String(item.name || "").trim() === category;
+        });
+
+        const categoryId = selected?.id;
+        let filteredParams = { ...params, category: categoryId ? String(categoryId) : category };
+        let data = await apiGet(filteredParams, env);
+
+        if ((!Array.isArray(data.posts) || data.posts.length === 0) &&
+            categoryId && String(categoryId) !== category) {
+          filteredParams = { ...params, category };
+          data = await apiGet(filteredParams, env);
+        }
+
+        const posts = (data.posts || []).map(normalizePost);
+        return json({
+          posts,
+          total: data.total ?? posts.length,
+          total_pages: data.total_pages ?? 1,
+          page: data.page ?? 1,
+        });
+      } else params.type = "all";
 
       const data = await apiGet(params, env);
       const posts = (data.posts || []).map(normalizePost);
