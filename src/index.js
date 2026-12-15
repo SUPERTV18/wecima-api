@@ -24,7 +24,7 @@ function corsHeaders(extra = {}) {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Range, Authorization",
-    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, X-Proxy-Upstream-Host, X-Proxy-Upstream-Server, X-Proxy-Upstream-Ray, X-Proxy-Upstream-Type",
     ...extra,
   };
 }
@@ -219,9 +219,17 @@ async function proxyRequest(request, token, env) {
     });
   }
 
+  const upstreamHost = target.hostname;
+  const upstreamServer = upstream.headers.get("Server") || "";
+  const upstreamRay = upstream.headers.get("CF-Ray") || "";
+  const upstreamType = upstream.headers.get("Content-Type") || "";
   const outHeaders = corsHeaders({
-    "Content-Type": upstream.headers.get("Content-Type") || "application/octet-stream",
+    "Content-Type": upstreamType || "application/octet-stream",
     "Cache-Control": "no-store",
+    "X-Proxy-Upstream-Host": upstreamHost,
+    "X-Proxy-Upstream-Server": upstreamServer,
+    "X-Proxy-Upstream-Ray": upstreamRay,
+    "X-Proxy-Upstream-Type": upstreamType,
   });
   for (const name of ["Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"]) {
     const value = upstream.headers.get(name);
