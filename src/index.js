@@ -297,6 +297,34 @@ async function handle(request, env) {
       return json(await apiGet({ action: "categories" }, env));
     }
 
+    if (path === "/debug/category") {
+      const categoryName = (url.searchParams.get("name") || "افلام اجنبي").trim();
+      const categoriesData = await apiGet({ action: "categories" }, env);
+      const categories = Array.isArray(categoriesData)
+        ? categoriesData
+        : (categoriesData.categories || categoriesData.data || []);
+      const selected = categories.find((item) => String(item.name || "").trim() === categoryName);
+      if (!selected) return json({ error: "category not found", categoryName });
+      const rawSlug = String(selected.slug || "");
+      let decoded = rawSlug;
+      try { decoded = decodeURIComponent(rawSlug); } catch {}
+      const values = [...new Set([categoryName, decoded, decoded.replace(/\\+/g, " "), rawSlug])];
+      const attempts = [];
+      for (const key of ["category", "category_slug", "cat", "slug"]) {
+        for (const value of values) {
+          try {
+            const result = await apiGet({ action: "posts", page: "1", per_page: "2", [key]: value }, env);
+            const posts = Array.isArray(result.posts) ? result.posts : [];
+            attempts.push({ key, value, count: posts.length, total: result.total ?? null, sample: posts[0]?.title || null });
+            if (posts.length) return json({ category: selected.name, attempts, matched: { key, value } });
+          } catch (error) {
+            attempts.push({ key, value, error: String(error.message || error) });
+          }
+        }
+      }
+      return json({ category: selected.name, attempts, matched: null });
+    }
+
     if (path === "/api/posts") {
       const params = {
         action: "posts",
