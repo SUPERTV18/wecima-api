@@ -112,11 +112,12 @@ async function hmacKey(secret) {
   );
 }
 
-async function makeProxyToken(targetUrl, ua, env) {
+async function makeProxyToken(targetUrl, ua, env, referer = "") {
   if (!env.PROXY_SECRET) throw new Error("Missing PROXY_SECRET secret");
   const payload = {
     u: targetUrl,
     a: ua || env.API_USER_AGENT || DEFAULT_UA,
+    r: referer || "",
     e: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
   };
   const data = new TextEncoder().encode(JSON.stringify(payload));
@@ -161,6 +162,10 @@ async function proxyRequest(request, token, env) {
   });
   const range = request.headers.get("Range");
   if (range) headers.set("Range", range);
+  if (payload.r) {
+    headers.set("Referer", payload.r);
+    try { headers.set("Origin", new URL(payload.r).origin); } catch {}
+  }
 
   let upstream;
   try {
@@ -199,7 +204,7 @@ async function proxyRequest(request, token, env) {
         if (!absolute) {
           rewritten.push(line);
         } else {
-          const childToken = await makeProxyToken(absolute, payload.a, env);
+          const childToken = await makeProxyToken(absolute, payload.a, env, payload.r);
           rewritten.push(`/proxy?t=${encodeURIComponent(childToken)}`);
         }
       }
@@ -235,7 +240,7 @@ async function rewriteUriAttributes(line, base, ua, env) {
   for (const match of matches) {
     const absolute = absoluteUrl(match[1], base);
     if (!absolute) continue;
-    const token = await makeProxyToken(absolute, ua, env);
+    const token = await makeProxyToken(absolute, ua, env, env.STREAM_REFERER || "");
     output = output.replace(match[0], `URI="/proxy?t=${encodeURIComponent(token)}"`);
   }
   return output;
@@ -252,7 +257,8 @@ async function makePlayResponse(kind, realid, env, requestUrl) {
   const stream = await apiGet({ action: "stream", realid }, env);
   if (!stream.url) return errorJson("لم يتم العثور على رابط تشغيل", 404);
 
-  const token = await makeProxyToken(stream.url, stream.user_agent || "", env);
+  const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "";
+  const token = await makeProxyToken(stream.url, stream.user_agent || "", env, referer);
   const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : new URL(requestUrl).origin;
   const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}`;
 
