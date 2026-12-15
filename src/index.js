@@ -276,6 +276,19 @@ async function handle(request, env) {
   const path = url.pathname;
 
   try {
+    // Direct stream metadata endpoint: /?action=stream&realid=123
+    if (path === "/" && url.searchParams.get("action") === "stream") {
+      const realid = (url.searchParams.get("realid") || "").trim();
+      if (!realid) return errorJson("realid is required", 400);
+      const stream = await apiGet({ action: "stream", realid }, env);
+      if (!stream.url) return errorJson("لم يتم العثور على رابط تشغيل", 404);
+      return json({
+        url: stream.url,
+        is_premium: stream.is_premium ?? false,
+        free_player_type: stream.free_player_type || "external",
+        user_agent: stream.user_agent || "",
+      });
+    }
     if (path === "/health") {
       return json({ ok: true, service: "wecima-cloudflare", timestamp: new Date().toISOString() });
     }
