@@ -197,7 +197,7 @@ async function proxyRequest(request, token, env) {
 
       // Rewrite URI="..." attributes used by encryption keys and alternate tracks.
       if (trimmed.startsWith("#")) {
-        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env);
+        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, payload.r || "");
         rewritten.push(replaced);
       } else {
         const absolute = absoluteUrl(trimmed, target.toString());
@@ -233,14 +233,14 @@ async function proxyRequest(request, token, env) {
   });
 }
 
-async function rewriteUriAttributes(line, base, ua, env) {
+async function rewriteUriAttributes(line, base, ua, env, referer = "") {
   const matches = [...line.matchAll(/URI="([^"]+)"/g)];
   if (!matches.length) return line;
   let output = line;
   for (const match of matches) {
     const absolute = absoluteUrl(match[1], base);
     if (!absolute) continue;
-    const token = await makeProxyToken(absolute, ua, env, env.STREAM_REFERER || "");
+    const token = await makeProxyToken(absolute, ua, env, referer || env.STREAM_REFERER || "https://wecima.bar/");
     output = output.replace(match[0], `URI="/proxy?t=${encodeURIComponent(token)}"`);
   }
   return output;
