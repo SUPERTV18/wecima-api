@@ -1,3 +1,5 @@
+import { handleAloyTV } from "./aloytv.js";
+
 /**
  * WeCima API bridge for Cloudflare Workers.
  *
@@ -289,6 +291,7 @@ async function handle(request, env) {
 
   const url = new URL(request.url);
   const path = url.pathname;
+  if (path === "/aloytv" || path.startsWith("/aloy/")) return await handleAloyTV(request);
 
   try {
     // Direct stream metadata endpoint: /?action=stream&realid=123
