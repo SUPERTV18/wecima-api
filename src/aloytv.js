@@ -88,37 +88,31 @@ export async function resolveAloy(slug) {
       if (mp4.length || hls) return { mode: "direct", hls, mp4, servers, pageUrl };
     } catch { /* An unavailable embed must not hide the remaining servers. */ }
   }
-  // Best-effort direct MP4 extraction from public embed pages. Never treat an iframe URL as a video URL.
+  // Extract signed HLS/MP4 media URLs exposed by embed pages (including escaped JS strings).
   for (const server of servers) {
     try {
       const embedResponse = await aloyFetch(server.url, pageUrl);
       const html = await embedResponse.text();
       const normalized = html
-        .replace(/\\u0026/gi, "&")
-        .replace(/\\\//g, "/")
-        .replace(/&amp;/g, "&")
-        .replace(/\\u003a/gi, ":")
-        .replace(/\\u002e/gi, ".");
-      const mediaPattern = new RegExp('https?://[^"\\\\s<>]+?\\\\.mp4(?:\\\\?[^"\\\\s<>]*)?', "gi");
-      const candidates = [...normalized.matchAll(mediaPattern)]
-        .map(match => match[0].replace(/[),;]+$/g, ""));
-      const unique = [...new Set(candidates)].filter(value => {
+        .replace(/\\u0026/gi, "&").replace(/\\u003d/gi, "=")
+        .replace(/\\u003a/gi, ":").replace(/\\u002f/gi, "/")
+        .replace(/\\\//g, "/").replace(/&amp;/g, "&")
+        .replace(/\\x26/gi, "&");
+      const mediaRe = /https?:[^"'<>\\\s]+?\.(?:m3u8|mp4)(?:\?[^"'<>\\\s]*)?/gi;
+      const found = [...normalized.matchAll(mediaRe)].map(m => m[0].replace(/[),;]+$/g, ""));
+      for (const candidate of [...new Set(found)]) {
         try {
-          const parsed = new URL(value);
-          return parsed.protocol === "https:" && new RegExp("\\\\.mp4(?:$|[?#])", "i").test(parsed.href);
-        } catch { return false; }
-      });
-      if (unique.length) {
-        return {
-          mode: "direct",
-          hls: "",
-          mp4: unique.map((url, index) => ({ quality: "MP4 " + (index + 1), url })),
-          servers,
-          pageUrl,
-          sourceServer: server.name
-        };
+          const media = new URL(candidate);
+          if (media.protocol !== "https:") continue;
+          if (/\.m3u8(?:$|[?#])/i.test(media.href)) {
+            return { mode: "direct", hls: media.href, mp4: [], servers, pageUrl, sourceServer: server.name, sourceReferer: server.url };
+          }
+          if (/\.mp4(?:$|[?#])/i.test(media.href)) {
+            return { mode: "direct", hls: "", mp4: [{ quality: "MP4", url: media.href }], servers, pageUrl, sourceServer: server.name, sourceReferer: server.url };
+          }
+        } catch { /* Ignore malformed candidate URLs. */ }
       }
-    } catch { /* Continue to the next public embed server. */ }
+    } catch { /* Continue to the next embed provider. */ }
   }
   return { mode: "servers", hls: "", mp4: [], servers, pageUrl };
 }
@@ -246,7 +240,7 @@ async function play(slug,title,poster){
   const d=await r.json();$('details').textContent=JSON.stringify(d,null,2);showServers(d.servers||[]);
   if(d.mode==='direct'){
    currentSource=new URL('/?action=aloy-stream&slug='+encodeURIComponent(slug),location.origin).toString();
-   if(currentSource){$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent='تم العثور على MP4 مباشر؛ انسخ الرابط الثابت أو شغّله.';return}
+   if(currentSource){$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent=d.hls?'تم العثور على رابط HLS مباشر؛ انسخ الرابط الثابت أو شغّله.':'تم العثور على رابط MP4 مباشر؛ انسخ الرابط الثابت أو شغّله.';return}
   }
   $('info').textContent=(d.servers||[]).length?'لم يتوفر رابط مباشر لهذه الحلقة؛ اختر أحد سيرفرات المشاهدة.':'لم يتم العثور على سيرفرات لهذه الحلقة.';
  }catch(e){$('info').textContent='تعذر تحميل سيرفرات الحلقة: '+e.message}
