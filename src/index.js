@@ -1,4 +1,4 @@
-import { handleAloyTV } from "./aloytv.js";
+import { handleAloyTV, resolveAloy } from "./aloytv.js";
 
 /**
  * WeCima API bridge for Cloudflare Workers.
@@ -294,6 +294,21 @@ async function handle(request, env) {
   if (path === "/aloytv" || path.startsWith("/aloy/")) return await handleAloyTV(request);
 
   try {
+    // Stable AloyTV MP4 URL: /?action=aloy-stream&slug=episode-slug
+    if (path === "/" && url.searchParams.get("action") === "aloy-stream") {
+      const slug = (url.searchParams.get("slug") || "").trim();
+      if (!slug) return errorJson("slug is required", 400);
+      const resolved = await resolveAloy(slug);
+      const mp4 = Array.isArray(resolved.mp4) ? resolved.mp4.find(item => item?.url && /\\.mp4(?:$|[?#])/i.test(item.url)) : null;
+      if (!mp4) return errorJson("لم يتم العثور على رابط MP4 مباشر في سيرفرات هذه الحلقة", 404);
+      const token = await makeProxyToken(mp4.url, "", env, resolved.pageUrl || "https://aloytv.ws/");
+      const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : url.origin;
+      return new Response(null, {
+        status: 302,
+        headers: corsHeaders({ "Location": playOrigin + "/proxy?t=" + encodeURIComponent(token), "Cache-Control": "no-store" }),
+      });
+    }
+
     // Direct stream metadata endpoint: /?action=stream&realid=123
     if (path === "/" && url.searchParams.get("action") === "stream") {
       const realid = (url.searchParams.get("realid") || "").trim();
