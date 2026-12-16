@@ -7,6 +7,7 @@
  *   /aloy/api/resolve?slug=...
  */
 const ALOY_BASE = "https://aloytv.co";
+const ALOY_SERVERS_BASE = "https://aloytv.ws";
 const ALOY_API = "https://aloytv.co/wp-json/wp/v2";
 const ALOY_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
@@ -45,8 +46,8 @@ function decodeEntities(value) {
 }
 async function resolveAloy(slug) {
   if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error("Invalid slug");
-  const pageUrl = `${ALOY_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
-  const response = await aloyFetch(pageUrl, `${ALOY_BASE}/${encodeURIComponent(slug)}/`);
+  const pageUrl = `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
+  const response = await aloyFetch(pageUrl, `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/`);
   const page = await response.text();
   const matches = page.match(/https?:\/\/(?!aloytv\.co|fonts\.|api\.w\.org|wp-statistics|bvtpk\.com|tagivi\.com|static\.cloudflareinsights)[^\s"'<>\\]+/g) || [];
   const servers = [...new Set(matches.map(decodeEntities))].filter(u =>
