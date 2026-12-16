@@ -110,7 +110,7 @@ function episodeData(p){
  const meta=p.meta||{},season=String(meta.season_name||meta.season_title||meta.season||p.season_name||'').trim();
  const seasonName=season&&!/^\d+$/.test(season)?season:(season?'الموسم '+season:'الموسم الأول');
  const rawNo=m[1].replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
- const key=name.replace(/^مسلسل\\s*/i,'').replace(/[ـًٌٍَُِّْ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[–—|:،]+/g,' ').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
+ const key=name.replace(/^مسلسل\s*/i,'').replace(/[ـًٌٍَُِّْ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[–—|:،]+/g,' ').replace(/\s+/g,' ').trim().toLocaleLowerCase('ar');
  return {key,name,seasonName,episodeNo:Number(rawNo)||999};
 }
 function buildLibrary(){
