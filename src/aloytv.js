@@ -46,8 +46,8 @@ function decodeEntities(value) {
 }
 async function resolveAloy(slug) {
   if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error("Invalid slug");
-  const pageUrl = \`${ALOY_SERVERS_BASE}/watch/\${encodeURIComponent(slug)}/servers/\`;
-  const response = await aloyFetch(pageUrl, \`${ALOY_SERVERS_BASE}/watch/\${encodeURIComponent(slug)}/\`);
+  const pageUrl = `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
+  const response = await aloyFetch(pageUrl, `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/`);
   const page = await response.text();
 
   // AloyTV stores its actual watch-server choices in button data attributes.
@@ -64,7 +64,7 @@ async function resolveAloy(slug) {
     while ((match = attrRe.exec(opening))) attrs[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? match[4] ?? "");
     const url = attrs["data-server-url"] || "";
     if (!/^https?:\/\//i.test(url)) continue;
-    const label = tag.match(/<span[^>]*>([\s\S]*?)<\/span>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() || \`سيرفر \${servers.length + 1}\`;
+    const label = tag.match(/<span[^>]*>([\s\S]*?)<\/span>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() || `سيرفر ${servers.length + 1}`;
     if (!servers.some(server => server.url === url)) servers.push({ name: decode(label), url });
   }
 
