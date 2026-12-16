@@ -46,14 +46,30 @@ function decodeEntities(value) {
 }
 async function resolveAloy(slug) {
   if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error("Invalid slug");
-  const pageUrl = `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
-  const response = await aloyFetch(pageUrl, `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/`);
+  const pageUrl = \`${ALOY_SERVERS_BASE}/watch/\${encodeURIComponent(slug)}/servers/\`;
+  const response = await aloyFetch(pageUrl, \`${ALOY_SERVERS_BASE}/watch/\${encodeURIComponent(slug)}/\`);
   const page = await response.text();
-  const matches = page.match(/https?:\/\/(?!aloytv\.co|fonts\.|api\.w\.org|wp-statistics|bvtpk\.com|tagivi\.com|static\.cloudflareinsights)[^\s"'<>\\]+/g) || [];
-  const servers = [...new Set(matches.map(decodeEntities))].filter(u =>
-    !u.endsWith("aloytv.app/") && !u.endsWith("aloytv.blog/") && !u.endsWith("aloytv.tech/")
-  );
-  const okLinks = servers.filter(u => /ok\.ru\/videoembed\//i.test(u));
+
+  // AloyTV stores its actual watch-server choices in button data attributes.
+  const decode = value => decodeEntities(String(value || "")
+    .replace(/&#0*38;/gi, "&").replace(/&#x0*26;/gi, "&")
+    .replace(/&#0*61;/gi, "=").replace(/&#x0*3d;/gi, "="));
+  const servers = [];
+  const buttonTags = page.match(/<button\b[^>]*class=["'][^"']*\bay-server-button\b[^"']*["'][^>]*>[\s\S]*?<\/button>/gi) || [];
+  for (const tag of buttonTags) {
+    const attrs = {};
+    const opening = tag.match(/^<button\b([^>]*)>/i)?.[1] || "";
+    const attrRe = /([a-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+    let match;
+    while ((match = attrRe.exec(opening))) attrs[match[1].toLowerCase()] = decode(match[2] ?? match[3] ?? match[4] ?? "");
+    const url = attrs["data-server-url"] || "";
+    if (!/^https?:\/\//i.test(url)) continue;
+    const label = tag.match(/<span[^>]*>([\s\S]*?)<\/span>/i)?.[1]?.replace(/<[^>]+>/g, "").trim() || \`سيرفر \${servers.length + 1}\`;
+    if (!servers.some(server => server.url === url)) servers.push({ name: decode(label), url });
+  }
+
+  // Keep the existing direct-source attempt for OK.ru where its embed exposes media metadata.
+  const okLinks = servers.map(server => server.url).filter(u => /ok\.ru\/videoembed\//i.test(u));
   for (const okUrl of okLinks) {
     try {
       const okResponse = await aloyFetch(okUrl, okUrl);
@@ -69,10 +85,10 @@ async function resolveAloy(slug) {
         url: String(v.url),
       }));
       const hls = typeof metadata.hlsManifestUrl === "string" ? metadata.hlsManifestUrl : "";
-      if (mp4.length || hls) return { mode: "direct", hls, mp4, servers };
-    } catch { /* One unavailable embed must not break the other servers. */ }
+      if (mp4.length || hls) return { mode: "direct", hls, mp4, servers, pageUrl };
+    } catch { /* An unavailable embed must not hide the remaining servers. */ }
   }
-  return { mode: "no_direct", hls: "", mp4: [], servers };
+  return { mode: "servers", hls: "", mp4: [], servers, pageUrl };
 }
 
 const PAGE = `<!doctype html>
@@ -89,13 +105,18 @@ input{flex:1;min-width:180px}button{background:var(--gold);color:#17120a;font-we
 .player{display:none}.player.show{display:block}video{width:100%;max-height:70vh;background:#000;aspect-ratio:16/9}
 .linkbox{display:none;background:#0b1220;border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
 .linkbox.show{display:block}.linkbox input{width:100%;min-width:0;direction:ltr;text-align:left;margin:8px 0}
+.server-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.server-buttons button{background:#1a2940;color:#fff;border:1px solid #3a4b65}
+.server-buttons button.active{background:var(--gold);color:#17120a}
+.embed-frame{width:100%;height:min(70vh,620px);border:0;border-radius:12px;background:#000}
+
 .row{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;color:#a8c7ff;background:#080d16;padding:12px;border-radius:10px;max-height:240px;overflow:auto}
 @media(max-width:520px){main{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body><main>
 <header class="top"><div><h1>AloyTV — مكتبة الأفلام والمسلسلات</h1><div class="muted">قسم مستقل عن WeCima</div></div><span id="status" class="muted">جاهز</span></header>
 <section class="controls"><input id="q" type="search" placeholder="ابحث عن فيلم أو مسلسل..."><select id="cat"><option value="">كل التصنيفات</option></select><button id="search">بحث</button></section>
-<section class="player" id="player"><h3 id="title">—</h3><div id="linkbox" class="linkbox"><div><strong>رابط الحلقة المباشر</strong></div><input id="episodeLink" type="text" readonly><div class="row"><button id="copyLink">نسخ الرابط</button><button id="playNow">تشغيل الحلقة</button></div></div><div id="playerArea" hidden><video id="video" controls playsinline></video><div class="row"><button id="close">إغلاق المشغل</button></div></div><div class="row"><span id="info" class="muted"></span></div><pre id="details" hidden></pre></section>
+<section class="player" id="player"><h3 id="title">—</h3><div id="linkbox" class="linkbox"><div><strong>رابط الحلقة المباشر</strong></div><input id="episodeLink" type="text" readonly><div class="row"><button id="copyLink">نسخ الرابط</button><button id="playNow">تشغيل الحلقة</button></div></div><div id="playerArea" hidden><video id="video" controls playsinline></video><div class="row"><button id="close">إغلاق المشغل</button></div></div><div id="serverArea" class="linkbox"><strong>سيرفرات المشاهدة</strong><div id="serverButtons" class="server-buttons"></div><div id="embedArea" hidden><iframe id="serverFrame" class="embed-frame" title="مشغل السيرفر" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div><div class="row"><span id="info" class="muted"></span></div><pre id="details" hidden></pre></section>
 <div class="grid" id="grid"></div><div class="row"><button id="more" hidden>تحميل المزيد</button></div>
 </main><script>
 const ROOT='/aloy/api';let page=1,total=1,category='',search='',hls=null,currentSource='',allPosts=[],view={type:'library',series:null,season:null};const $=id=>document.getElementById(id);
@@ -173,14 +194,35 @@ async function load(){
   showLibrary();$('more').hidden=true;
  }catch(e){$('status').textContent='خطأ أثناء تحميل المكتبة: '+e.message}
 }
+function showServers(servers){
+ const area=$('serverArea'),buttons=$('serverButtons'),frame=$('serverFrame'),embed=$('embedArea');
+ buttons.innerHTML='';embed.hidden=true;frame.src='about:blank';
+ (servers||[]).forEach((server,index)=>{
+  const button=document.createElement('button');button.type='button';button.textContent=server.name||('سيرفر '+(index+1));
+  button.onclick=()=>{
+   buttons.querySelectorAll('button').forEach(x=>x.classList.remove('active'));button.classList.add('active');
+   frame.src=server.url;embed.hidden=false;
+  };
+  buttons.append(button);
+ });
+ area.classList.toggle('show',(servers||[]).length>0);
+}
 async function play(slug,title,poster){
- if(hls){hls.destroy();hls=null}currentSource='';$('player').classList.add('show');$('title').textContent=title;$('info').textContent='جاري استخراج رابط الحلقة...';$('linkbox').classList.remove('show');$('playerArea').hidden=true;$('video').pause();$('video').removeAttribute('src');$('video').load();$('video').poster=poster||'';$('details').hidden=true;
- try{const r=await fetch(ROOT+'/resolve?slug='+encodeURIComponent(slug));const d=await r.json();$('details').textContent=JSON.stringify(d,null,2);if(d.mode!=='direct'){$('info').textContent='لم يتم العثور على رابط مباشر؛ عدد السيرفرات: '+(d.servers||[]).length;return}currentSource=d.mp4?.[d.mp4.length-1]?.url||d.hls||'';if(!currentSource){$('info').textContent='لم يتم العثور على مصدر تشغيل مباشر';return}$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent='تم استخراج رابط الحلقة. يمكنك نسخه أو تشغيله هنا.';}catch(e){$('info').textContent='تعذر استخراج رابط الحلقة: '+e.message}
+ if(hls){hls.destroy();hls=null}currentSource='';$('player').classList.add('show');$('title').textContent=title;$('info').textContent='جاري تحميل سيرفرات الحلقة...';$('linkbox').classList.remove('show');$('serverArea').classList.remove('show');$('serverButtons').innerHTML='';$('embedArea').hidden=true;$('serverFrame').src='about:blank';$('playerArea').hidden=true;$('video').pause();$('video').removeAttribute('src');$('video').load();$('video').poster=poster||'';$('details').hidden=true;
+ try{
+  const r=await fetch(ROOT+'/resolve?slug='+encodeURIComponent(slug));if(!r.ok)throw Error('HTTP '+r.status);
+  const d=await r.json();$('details').textContent=JSON.stringify(d,null,2);showServers(d.servers||[]);
+  if(d.mode==='direct'){
+   currentSource=d.mp4?.[d.mp4.length-1]?.url||d.hls||'';
+   if(currentSource){$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent='تم استخراج رابط مباشر، ويمكنك أيضًا اختيار سيرفر خارجي.';return}
+  }
+  $('info').textContent=(d.servers||[]).length?'لم يتوفر رابط مباشر لهذه الحلقة؛ اختر أحد سيرفرات المشاهدة.':'لم يتم العثور على سيرفرات لهذه الحلقة.';
+ }catch(e){$('info').textContent='تعذر تحميل سيرفرات الحلقة: '+e.message}
 }
 $('copyLink').onclick=async()=>{if(!currentSource)return;try{await navigator.clipboard.writeText(currentSource)}catch(e){$('episodeLink').focus();$('episodeLink').select();document.execCommand('copy')}$('copyLink').textContent='تم النسخ ✓';setTimeout(()=>$('copyLink').textContent='نسخ الرابط',1800)};
 $('playNow').onclick=()=>{if(!currentSource)return;$('playerArea').hidden=false;const source=currentSource;if(/\.m3u8(?:$|[?#])/i.test(source)&&window.Hls&&Hls.isSupported()){if(hls){hls.destroy();hls=null}hls=new Hls();hls.loadSource(source);hls.attachMedia($('video'));hls.on(Hls.Events.MANIFEST_PARSED,()=>$('video').play().catch(()=>{}));hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)$('info').textContent='تعذر تشغيل بث HLS: '+data.type;});}else{$('video').src=source;$('video').load();$('video').play().catch(()=>{});}};
 $('search').onclick=()=>{search=$('q').value.trim();load()};$('q').onkeydown=e=>{if(e.key==='Enter')$('search').click()};$('cat').onchange=()=>{category=$('cat').value;load()};$('more').onclick=()=>load();
-$('close').onclick=()=>{if(hls){hls.destroy();hls=null}$('video').pause();$('video').removeAttribute('src');$('video').load();$('player').classList.remove('show');$('playerArea').hidden=true;$('linkbox').classList.remove('show');currentSource=''};
+$('close').onclick=()=>{if(hls){hls.destroy();hls=null}$('video').pause();$('video').removeAttribute('src');$('video').load();$('serverFrame').src='about:blank';$('player').classList.remove('show');$('playerArea').hidden=true;$('linkbox').classList.remove('show');$('serverArea').classList.remove('show');currentSource=''};
 loadCats();load();
 </script></body></html>`;
 
