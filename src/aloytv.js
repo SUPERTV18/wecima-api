@@ -47,11 +47,11 @@ async function resolveAloy(slug) {
   const pageUrl = `${ALOY_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
   const response = await aloyFetch(pageUrl, `${ALOY_BASE}/${encodeURIComponent(slug)}/`);
   const page = await response.text();
-  const matches = page.match(/https?:\\/\\/(?!aloytv\\.co|fonts\\.|api\\.w\\.org|wp-statistics|bvtpk\\.com|tagivi\\.com|static\\.cloudflareinsights)[^\\s"'<>\\\\]+/g) || [];
+  const matches = page.match(/https?:\/\/(?!aloytv\.co|fonts\.|api\.w\.org|wp-statistics|bvtpk\.com|tagivi\.com|static\.cloudflareinsights)[^\s"'<>\\]+/g) || [];
   const servers = [...new Set(matches.map(decodeEntities))].filter(u =>
     !u.endsWith("aloytv.app/") && !u.endsWith("aloytv.blog/") && !u.endsWith("aloytv.tech/")
   );
-  const okLinks = servers.filter(u => /ok\\.ru\\/videoembed\\//i.test(u));
+  const okLinks = servers.filter(u => /ok\.ru\/videoembed\//i.test(u));
   for (const okUrl of okLinks) {
     try {
       const okResponse = await aloyFetch(okUrl, okUrl);
