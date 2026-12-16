@@ -299,9 +299,10 @@ async function handle(request, env) {
       const slug = (url.searchParams.get("slug") || "").trim();
       if (!slug) return errorJson("slug is required", 400);
       const resolved = await resolveAloy(slug);
-      const mp4 = Array.isArray(resolved.mp4) ? resolved.mp4.find(item => item?.url && new RegExp("\\.mp4(?:$|[?#])", "i").test(item.url)) : null;
-      if (!mp4) return errorJson("لم يتم العثور على رابط MP4 مباشر في سيرفرات هذه الحلقة", 404);
-      const token = await makeProxyToken(mp4.url, "", env, resolved.pageUrl || "https://aloytv.ws/");
+      const mp4 = Array.isArray(resolved.mp4) ? resolved.mp4.find(item => item?.url) : null;
+      const mediaUrl = resolved.hls || mp4?.url || "";
+      if (!mediaUrl) return errorJson("لم يتم العثور على رابط MP4 أو M3U8 مباشر في سيرفرات هذه الحلقة", 404);
+      const token = await makeProxyToken(mediaUrl, "", env, resolved.sourceReferer || resolved.pageUrl || "https://aloytv.ws/");
       const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : url.origin;
       return new Response(null, {
         status: 302,
