@@ -15,6 +15,7 @@ function aloyCors(extra = {}) {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Range",
+    "Access-Control-Expose-Headers": "X-WP-Total, X-WP-TotalPages",
     ...extra,
   };
 }
