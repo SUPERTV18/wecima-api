@@ -102,7 +102,7 @@ const plain=s=>{const d=document.createElement('div');d.innerHTML=String(s||'');
 const postTitle=p=>plain(p.title?.rendered||p.title||'بدون عنوان');
 const postImage=p=>p._embedded?.['wp:featuredmedia']?.[0]?.source_url||p.featured_image||p.thumbnail||'';
 function episodeData(p){
- const title=postTitle(p),m=title.match(/(?:الحلقة|حلقة|episode)\s*[-#:]?\s*([0-9٠-٩]+)/i);
+ const title=postTitle(p),m=title.match(/(?:الحلق[هة]|حلقة|episode)\s*[-#:]?\s*([0-9٠-٩]+)/i);
  if(!m)return null;
  const index=title.toLowerCase().indexOf(m[0].toLowerCase());
  let name=title.slice(0,index).replace(/[\s\-–|:،]+$/,'').trim();
@@ -110,7 +110,8 @@ function episodeData(p){
  const meta=p.meta||{},season=String(meta.season_name||meta.season_title||meta.season||p.season_name||'').trim();
  const seasonName=season&&!/^\d+$/.test(season)?season:(season?'الموسم '+season:'الموسم الأول');
  const rawNo=m[1].replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
- return {key:name.toLocaleLowerCase('ar'),name,seasonName,episodeNo:Number(rawNo)||999};
+ const key=name.replace(/^مسلسل\\s*/i,'').replace(/[ـًٌٍَُِّْ]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[–—|:،]+/g,' ').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
+ return {key,name,seasonName,episodeNo:Number(rawNo)||999};
 }
 function buildLibrary(){
  const groups=new Map(),items=[];
@@ -153,14 +154,22 @@ function showSeason(series,name,eps){
  $('status').textContent=series.title+' • '+name+' • '+eps.length+' حلقة';
 }
 async function loadCats(){try{const r=await fetch(ROOT+'/categories');if(!r.ok)throw Error('HTTP '+r.status);const cats=await r.json();cats.filter(c=>c.count>0).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name+' ('+c.count+')';$('cat').append(o)});}catch(e){$('status').textContent='تعذر تحميل التصنيفات: '+e.message}}
-async function load(append=false){
- if(!append){page=1;allPosts=[];$('grid').innerHTML=''}
- $('status').textContent='جاري تحميل المحتوى...';
+async function load(){
+ page=1;allPosts=[];$('grid').innerHTML='';$('more').hidden=true;
+ $('status').textContent='جاري تحميل المكتبة وتجميع المسلسلات...';
  try{
-  const p=new URLSearchParams({page,per_page:20,_embed:'wp:featuredmedia'});if(category)p.set('categories',category);if(search)p.set('search',search);
-  const r=await fetch(ROOT+'/posts?'+p);if(!r.ok)throw Error('HTTP '+r.status);total=Number(r.headers.get('X-WP-TotalPages')||1);
-  const posts=await r.json();allPosts.push(...posts);showLibrary();$('more').hidden=page>=total;
- }catch(e){$('status').textContent='خطأ: '+e.message}
+  const params=new URLSearchParams({page:1,per_page:100,_embed:'wp:featuredmedia'});if(category)params.set('categories',category);if(search)params.set('search',search);
+  const first=await fetch(ROOT+'/posts?'+params);if(!first.ok)throw Error('HTTP '+first.status);
+  total=Number(first.headers.get('X-WP-TotalPages')||1);
+  allPosts=await first.json();
+  for(let n=2;n<=total;n++){
+   $('status').textContent='جاري تحميل وتجميع المحتوى... '+n+' / '+total;
+   const nextParams=new URLSearchParams(params);nextParams.set('page',String(n));
+   const r=await fetch(ROOT+'/posts?'+nextParams);if(!r.ok)throw Error('HTTP '+r.status+' في الصفحة '+n);
+   allPosts.push(...await r.json());
+  }
+  showLibrary();$('more').hidden=true;
+ }catch(e){$('status').textContent='خطأ أثناء تحميل المكتبة: '+e.message}
 }
 async function play(slug,title,poster){
  if(hls){hls.destroy();hls=null}currentSource='';$('player').classList.add('show');$('title').textContent=title;$('info').textContent='جاري استخراج رابط الحلقة...';$('linkbox').classList.remove('show');$('playerArea').hidden=true;$('video').pause();$('video').removeAttribute('src');$('video').load();$('video').poster=poster||'';$('details').hidden=true;
@@ -168,7 +177,7 @@ async function play(slug,title,poster){
 }
 $('copyLink').onclick=async()=>{if(!currentSource)return;try{await navigator.clipboard.writeText(currentSource)}catch(e){$('episodeLink').focus();$('episodeLink').select();document.execCommand('copy')}$('copyLink').textContent='تم النسخ ✓';setTimeout(()=>$('copyLink').textContent='نسخ الرابط',1800)};
 $('playNow').onclick=()=>{if(!currentSource)return;$('playerArea').hidden=false;const source=currentSource;if(/\.m3u8(?:$|[?#])/i.test(source)&&window.Hls&&Hls.isSupported()){if(hls){hls.destroy();hls=null}hls=new Hls();hls.loadSource(source);hls.attachMedia($('video'));hls.on(Hls.Events.MANIFEST_PARSED,()=>$('video').play().catch(()=>{}));hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)$('info').textContent='تعذر تشغيل بث HLS: '+data.type;});}else{$('video').src=source;$('video').load();$('video').play().catch(()=>{});}};
-$('search').onclick=()=>{search=$('q').value.trim();load()};$('q').onkeydown=e=>{if(e.key==='Enter')$('search').click()};$('cat').onchange=()=>{category=$('cat').value;load()};$('more').onclick=()=>{page++;load(true)};
+$('search').onclick=()=>{search=$('q').value.trim();load()};$('q').onkeydown=e=>{if(e.key==='Enter')$('search').click()};$('cat').onchange=()=>{category=$('cat').value;load()};$('more').onclick=()=>load();
 $('close').onclick=()=>{if(hls){hls.destroy();hls=null}$('video').pause();$('video').removeAttribute('src');$('video').load();$('player').classList.remove('show');$('playerArea').hidden=true;$('linkbox').classList.remove('show');currentSource=''};
 loadCats();load();
 </script></body></html>`;
