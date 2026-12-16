@@ -145,7 +145,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;co
 <section class="player" id="player"><h3 id="title">—</h3><div id="linkbox" class="linkbox"><div><strong>رابط الحلقة المباشر</strong></div><input id="episodeLink" type="text" readonly><div class="row"><button id="copyLink">نسخ الرابط</button><button id="playNow">تشغيل الحلقة</button></div></div><div id="playerArea" hidden><video id="video" controls playsinline></video><div class="row"><button id="close">إغلاق المشغل</button></div></div><div id="serverArea" class="linkbox"><strong>سيرفرات المشاهدة</strong><div id="serverButtons" class="server-buttons"></div><div id="embedArea" hidden><iframe id="serverFrame" class="embed-frame" title="مشغل السيرفر" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div></div><div class="row"><span id="info" class="muted"></span></div><pre id="details" hidden></pre></section>
 <div class="grid" id="grid"></div><div class="row"><button id="more" hidden>تحميل المزيد</button></div>
 </main><script>
-const ROOT='/aloy/api';let page=1,total=1,category='',search='',hls=null,currentSource='',allPosts=[],view={type:'library',series:null,season:null};const $=id=>document.getElementById(id);
+const ROOT='/aloy/api';let page=1,total=1,category='',search='',hls=null,currentSource='',currentSourceType='',allPosts=[],view={type:'library',series:null,season:null};const $=id=>document.getElementById(id);
 const esc=s=>String(s||'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
 const plain=s=>{const d=document.createElement('div');d.innerHTML=String(s||'');return (d.textContent||'').trim()};
 const postTitle=p=>plain(p.title?.rendered||p.title||'بدون عنوان');
@@ -240,13 +240,14 @@ async function play(slug,title,poster){
   const d=await r.json();$('details').textContent=JSON.stringify(d,null,2);showServers(d.servers||[]);
   if(d.mode==='direct'){
    currentSource=new URL('/?action=aloy-stream&slug='+encodeURIComponent(slug),location.origin).toString();
+   currentSourceType=d.hls?'hls':'mp4';
    if(currentSource){$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent=d.hls?'تم العثور على رابط HLS مباشر؛ انسخ الرابط الثابت أو شغّله.':'تم العثور على رابط MP4 مباشر؛ انسخ الرابط الثابت أو شغّله.';return}
   }
   $('info').textContent=(d.servers||[]).length?'لم يتوفر رابط مباشر لهذه الحلقة؛ اختر أحد سيرفرات المشاهدة.':'لم يتم العثور على سيرفرات لهذه الحلقة.';
  }catch(e){$('info').textContent='تعذر تحميل سيرفرات الحلقة: '+e.message}
 }
 $('copyLink').onclick=async()=>{if(!currentSource)return;try{await navigator.clipboard.writeText(currentSource)}catch(e){$('episodeLink').focus();$('episodeLink').select();document.execCommand('copy')}$('copyLink').textContent='تم النسخ ✓';setTimeout(()=>$('copyLink').textContent='نسخ الرابط',1800)};
-$('playNow').onclick=()=>{if(!currentSource)return;$('playerArea').hidden=false;const source=currentSource;if(/\.m3u8(?:$|[?#])/i.test(source)&&window.Hls&&Hls.isSupported()){if(hls){hls.destroy();hls=null}hls=new Hls();hls.loadSource(source);hls.attachMedia($('video'));hls.on(Hls.Events.MANIFEST_PARSED,()=>$('video').play().catch(()=>{}));hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)$('info').textContent='تعذر تشغيل بث HLS: '+data.type;});}else{$('video').src=source;$('video').load();$('video').play().catch(()=>{});}};
+$('playNow').onclick=()=>{if(!currentSource)return;$('playerArea').hidden=false;const video=$('video'),source=currentSource;if(hls){hls.destroy();hls=null}video.pause();video.removeAttribute('src');video.load();if(currentSourceType==='hls'&&window.Hls&&Hls.isSupported()){hls=new Hls({enableWorker:true});hls.loadSource(source);hls.attachMedia(video);hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)$('info').textContent='تعذر تشغيل HLS عبر البروكسي: '+data.type+' / '+data.details;});}else{video.src=source;video.load();video.play().catch(()=>{});}};
 $('search').onclick=()=>{search=$('q').value.trim();load()};$('q').onkeydown=e=>{if(e.key==='Enter')$('search').click()};$('cat').onchange=()=>{category=$('cat').value;load()};$('more').onclick=()=>load();
 $('close').onclick=()=>{if(hls){hls.destroy();hls=null}$('video').pause();$('video').removeAttribute('src');$('video').load();$('serverFrame').src='about:blank';$('player').classList.remove('show');$('playerArea').hidden=true;$('linkbox').classList.remove('show');$('serverArea').classList.remove('show');currentSource=''};
 loadCats();load();
