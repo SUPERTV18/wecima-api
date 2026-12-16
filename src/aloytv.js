@@ -94,17 +94,18 @@ export async function resolveAloy(slug) {
       const embedResponse = await aloyFetch(server.url, pageUrl);
       const html = await embedResponse.text();
       const normalized = html
-        .replace(/\\\\u0026/gi, "&")
-        .replace(/\\\\\//g, "/")
+        .replace(/\\u0026/gi, "&")
+        .replace(/\\\//g, "/")
         .replace(/&amp;/g, "&")
         .replace(/\\u003a/gi, ":")
         .replace(/\\u002e/gi, ".");
-      const candidates = [...normalized.matchAll(/https?:[^"'\\s<>\\\\]+?\\.(?:mp4)(?:\\?[^"'\\s<>\\\\]*)?/gi)]
-        .map(match => match[0].replace(/[\\\\]+$/g, "").replace(/[),;]+$/g, ""));
+      const mediaPattern = new RegExp('https?://[^"\\\\s<>]+?\\\\.mp4(?:\\\\?[^"\\\\s<>]*)?', "gi");
+      const candidates = [...normalized.matchAll(mediaPattern)]
+        .map(match => match[0].replace(/[),;]+$/g, ""));
       const unique = [...new Set(candidates)].filter(value => {
         try {
           const parsed = new URL(value);
-          return parsed.protocol === "https:" && /\\.mp4(?:$|[?#])/i.test(parsed.href);
+          return parsed.protocol === "https:" && new RegExp("\\\\.mp4(?:$|[?#])", "i").test(parsed.href);
         } catch { return false; }
       });
       if (unique.length) {
@@ -244,8 +245,8 @@ async function play(slug,title,poster){
   const r=await fetch(ROOT+'/resolve?slug='+encodeURIComponent(slug));if(!r.ok)throw Error('HTTP '+r.status);
   const d=await r.json();$('details').textContent=JSON.stringify(d,null,2);showServers(d.servers||[]);
   if(d.mode==='direct'){
-   currentSource=d.mp4?.[d.mp4.length-1]?.url||d.hls||'';
-   if(currentSource){$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent='تم استخراج رابط مباشر، ويمكنك أيضًا اختيار سيرفر خارجي.';return}
+   currentSource=new URL('/?action=aloy-stream&slug='+encodeURIComponent(slug),location.origin).toString();
+   if(currentSource){$('episodeLink').value=currentSource;$('linkbox').classList.add('show');$('info').textContent='تم العثور على MP4 مباشر؛ انسخ الرابط الثابت أو شغّله.';return}
   }
   $('info').textContent=(d.servers||[]).length?'لم يتوفر رابط مباشر لهذه الحلقة؛ اختر أحد سيرفرات المشاهدة.':'لم يتم العثور على سيرفرات لهذه الحلقة.';
  }catch(e){$('info').textContent='تعذر تحميل سيرفرات الحلقة: '+e.message}
