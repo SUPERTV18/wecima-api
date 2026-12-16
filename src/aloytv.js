@@ -44,7 +44,7 @@ function decodeEntities(value) {
     .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 }
-async function resolveAloy(slug) {
+export async function resolveAloy(slug) {
   if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error("Invalid slug");
   const pageUrl = `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
   const response = await aloyFetch(pageUrl, `${ALOY_SERVERS_BASE}/watch/${encodeURIComponent(slug)}/`);
@@ -87,6 +87,37 @@ async function resolveAloy(slug) {
       const hls = typeof metadata.hlsManifestUrl === "string" ? metadata.hlsManifestUrl : "";
       if (mp4.length || hls) return { mode: "direct", hls, mp4, servers, pageUrl };
     } catch { /* An unavailable embed must not hide the remaining servers. */ }
+  }
+  // Best-effort direct MP4 extraction from public embed pages. Never treat an iframe URL as a video URL.
+  for (const server of servers) {
+    try {
+      const embedResponse = await aloyFetch(server.url, pageUrl);
+      const html = await embedResponse.text();
+      const normalized = html
+        .replace(/\\\\u0026/gi, "&")
+        .replace(/\\\\\//g, "/")
+        .replace(/&amp;/g, "&")
+        .replace(/\\u003a/gi, ":")
+        .replace(/\\u002e/gi, ".");
+      const candidates = [...normalized.matchAll(/https?:[^"'\\s<>\\\\]+?\\.(?:mp4)(?:\\?[^"'\\s<>\\\\]*)?/gi)]
+        .map(match => match[0].replace(/[\\\\]+$/g, "").replace(/[),;]+$/g, ""));
+      const unique = [...new Set(candidates)].filter(value => {
+        try {
+          const parsed = new URL(value);
+          return parsed.protocol === "https:" && /\\.mp4(?:$|[?#])/i.test(parsed.href);
+        } catch { return false; }
+      });
+      if (unique.length) {
+        return {
+          mode: "direct",
+          hls: "",
+          mp4: unique.map((url, index) => ({ quality: "MP4 " + (index + 1), url })),
+          servers,
+          pageUrl,
+          sourceServer: server.name
+        };
+      }
+    } catch { /* Continue to the next public embed server. */ }
   }
   return { mode: "servers", hls: "", mp4: [], servers, pageUrl };
 }
