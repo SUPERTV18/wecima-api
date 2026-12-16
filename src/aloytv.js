@@ -1,0 +1,147 @@
+/**
+ * AloyTV integration kept separate from the WeCima API.
+ * Routes:
+ *   /aloytv
+ *   /aloy/api/categories
+ *   /aloy/api/posts?page=1&category=ID&search=...
+ *   /aloy/api/resolve?slug=...
+ */
+const ALOY_BASE = "https://aloytv.co";
+const ALOY_API = "https://aloytv.co/wp-json/wp/v2";
+const ALOY_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
+function aloyCors(extra = {}) {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Range",
+    ...extra,
+  };
+}
+function aloyJson(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: aloyCors({
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...extra,
+    }),
+  });
+}
+async function aloyFetch(url, referer = ALOY_BASE + "/") {
+  const response = await fetch(url, {
+    headers: { "User-Agent": ALOY_UA, "Referer": referer, "Accept": "text/html,application/json,*/*" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`AloyTV upstream HTTP ${response.status}`);
+  return response;
+}
+function decodeEntities(value) {
+  return String(value || "")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+async function resolveAloy(slug) {
+  if (!/^[a-z0-9-]+$/i.test(slug)) throw new Error("Invalid slug");
+  const pageUrl = `${ALOY_BASE}/watch/${encodeURIComponent(slug)}/servers/`;
+  const response = await aloyFetch(pageUrl, `${ALOY_BASE}/${encodeURIComponent(slug)}/`);
+  const page = await response.text();
+  const matches = page.match(/https?:\\/\\/(?!aloytv\\.co|fonts\\.|api\\.w\\.org|wp-statistics|bvtpk\\.com|tagivi\\.com|static\\.cloudflareinsights)[^\\s"'<>\\\\]+/g) || [];
+  const servers = [...new Set(matches.map(decodeEntities))].filter(u =>
+    !u.endsWith("aloytv.app/") && !u.endsWith("aloytv.blog/") && !u.endsWith("aloytv.tech/")
+  );
+  const okLinks = servers.filter(u => /ok\\.ru\\/videoembed\\//i.test(u));
+  for (const okUrl of okLinks) {
+    try {
+      const okResponse = await aloyFetch(okUrl, okUrl);
+      const okHtml = await okResponse.text();
+      const match = okHtml.match(/data-options="([^"]+)"/);
+      if (!match) continue;
+      const options = JSON.parse(decodeEntities(match[1]));
+      let metadata = options?.flashvars?.metadata;
+      if (typeof metadata === "string") metadata = JSON.parse(metadata);
+      if (!metadata || typeof metadata !== "object") continue;
+      const mp4 = (metadata.videos || []).filter(v => v?.url).map(v => ({
+        quality: String(v.name || "mp4"),
+        url: String(v.url),
+      }));
+      const hls = typeof metadata.hlsManifestUrl === "string" ? metadata.hlsManifestUrl : "";
+      if (mp4.length || hls) return { mode: "direct", hls, mp4, servers };
+    } catch { /* One unavailable embed must not break the other servers. */ }
+  }
+  return { mode: "no_direct", hls: "", mp4: [], servers };
+}
+
+const PAGE = `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AloyTV | Super TV</title><style>
+:root{color-scheme:dark;--bg:#080b13;--card:#121a2a;--line:#263248;--gold:#f5a623;--muted:#9aa8bc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(800px 400px at 80% 0,#34240b55,transparent),var(--bg);color:#f5f7fb;font-family:Tahoma,Arial,sans-serif}
+main{max-width:1250px;margin:auto;padding:18px}.top,.controls,.player{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.top h1{font-size:20px;margin:0}.muted{color:var(--muted);font-size:13px}
+.controls{display:flex;gap:9px;flex-wrap:wrap}input,select,button{font:inherit;border-radius:10px;padding:11px;border:1px solid var(--line);background:#0d1421;color:white}
+input{flex:1;min-width:180px}button{background:var(--gold);color:#17120a;font-weight:bold;cursor:pointer;border:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:13px}.item{padding:0;overflow:hidden;text-align:right;background:var(--card);color:white;border:1px solid var(--line);border-radius:13px;cursor:pointer}
+.item img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#101827}.item strong{display:block;padding:10px;font-size:14px;line-height:1.6}
+.player{display:none}.player.show{display:block}video{width:100%;max-height:70vh;background:#000;aspect-ratio:16/9}
+.row{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;color:#a8c7ff;background:#080d16;padding:12px;border-radius:10px;max-height:240px;overflow:auto}
+@media(max-width:520px){main{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body><main>
+<header class="top"><div><h1>AloyTV — مكتبة الأفلام والمسلسلات</h1><div class="muted">قسم مستقل عن WeCima</div></div><span id="status" class="muted">جاهز</span></header>
+<section class="controls"><input id="q" type="search" placeholder="ابحث عن فيلم أو مسلسل..."><select id="cat"><option value="">كل التصنيفات</option></select><button id="search">بحث</button></section>
+<section class="player" id="player"><h3 id="title">—</h3><video id="video" controls playsinline></video><div class="row"><span id="info" class="muted"></span><button id="close">إغلاق المشغل</button></div><pre id="details" hidden></pre></section>
+<div class="grid" id="grid"></div><div class="row"><button id="more" hidden>تحميل المزيد</button></div>
+</main><script>
+const ROOT='/aloy/api';let page=1,total=1,category='',search='';const $=id=>document.getElementById(id);
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadCats(){try{const r=await fetch(ROOT+'/categories');if(!r.ok)throw Error('HTTP '+r.status);const cats=await r.json();cats.filter(c=>c.count>0).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name+' ('+c.count+')';$('cat').append(o)});}catch(e){$('status').textContent='تعذر تحميل التصنيفات: '+e.message}}
+async function load(append=false){if(!append){page=1;$('grid').innerHTML=''}$('status').textContent='جاري تحميل المحتوى...';try{const p=new URLSearchParams({page,per_page:20,_embed:'wp:featuredmedia'});if(category)p.set('categories',category);if(search)p.set('search',search);const r=await fetch(ROOT+'/posts?'+p);if(!r.ok)throw Error('HTTP '+r.status);total=Number(r.headers.get('X-WP-TotalPages')||1);const posts=await r.json();posts.forEach(post=>{const title=post.title?.rendered||'بدون عنوان';const image=post._embedded?.['wp:featuredmedia']?.[0]?.source_url||'';const b=document.createElement('button');b.className='item';b.innerHTML=(image?'<img loading="lazy" src="'+esc(image)+'">':'<div style="aspect-ratio:16/10"></div>')+'<strong>'+esc(title)+'</strong>';b.onclick=()=>play(post.slug,title,image);$('grid').append(b)});$('status').textContent='تم تحميل '+posts.length+' عنصر';$('more').hidden=page>=total;}catch(e){$('status').textContent='خطأ: '+e.message}}
+async function play(slug,title,poster){$('player').classList.add('show');$('title').textContent=title;$('info').textContent='جاري فحص السيرفرات...';$('video').pause();$('video').removeAttribute('src');$('video').load();$('video').poster=poster||'';$('details').hidden=true;try{const r=await fetch(ROOT+'/resolve?slug='+encodeURIComponent(slug));const d=await r.json();$('details').textContent=JSON.stringify(d,null,2);if(d.mode!=='direct'){$('info').textContent='لا يوجد رابط مباشر متاح؛ عدد السيرفرات: '+(d.servers||[]).length;return}const source=d.mp4?.[d.mp4.length-1]?.url||d.hls;if(!source){$('info').textContent='لم يتم العثور على مصدر تشغيل مباشر';return}$('video').src=source;$('video').load();$('info').textContent='تم العثور على مصدر مباشر. إذا منع المصدر التشغيل بسبب قيود المتصفح فسيظهر الخطأ هنا.';}catch(e){$('info').textContent='تعذر استخراج بيانات التشغيل: '+e.message}}
+$('search').onclick=()=>{search=$('q').value.trim();load()};$('q').onkeydown=e=>{if(e.key==='Enter')$('search').click()};$('cat').onchange=()=>{category=$('cat').value;load()};$('more').onclick=()=>{page++;load(true)};$('close').onclick=()=>{$('video').pause();$('video').removeAttribute('src');$('video').load();$('player').classList.remove('show')};
+loadCats();load();
+</script></body></html>`;
+
+export async function handleAloyTV(request) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: aloyCors() });
+  if (request.method !== "GET" && request.method !== "HEAD") return aloyJson({ ok: false, error: "Method not allowed" }, 405);
+  try {
+    if (path === "/aloytv" || path === "/aloytv/") {
+      return new Response(request.method === "HEAD" ? null : PAGE, {
+        headers: aloyCors({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }),
+      });
+    }
+    if (path === "/aloy/api/categories") {
+      const r = await aloyFetch(`${ALOY_API}/categories?per_page=50`);
+      return new Response(request.method === "HEAD" ? null : await r.text(), {
+        status: r.status, headers: aloyCors({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }),
+      });
+    }
+    if (path === "/aloy/api/posts") {
+      const upstream = new URL(`${ALOY_API}/posts`);
+      for (const key of ["page", "per_page", "categories", "search", "_embed"]) {
+        const value = url.searchParams.get(key);
+        if (value) upstream.searchParams.set(key, value);
+      }
+      if (!upstream.searchParams.has("per_page")) upstream.searchParams.set("per_page", "20");
+      if (!upstream.searchParams.has("_embed")) upstream.searchParams.set("_embed", "wp:featuredmedia");
+      const r = await aloyFetch(upstream.toString());
+      const headers = aloyCors({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      for (const name of ["X-WP-Total", "X-WP-TotalPages"]) {
+        const value = r.headers.get(name); if (value) headers[name] = value;
+      }
+      return new Response(request.method === "HEAD" ? null : await r.text(), { status: r.status, headers });
+    }
+    if (path === "/aloy/api/resolve") {
+      const slug = (url.searchParams.get("slug") || "").trim();
+      if (!slug) return aloyJson({ mode: "error", error: "slug is required" }, 400);
+      return aloyJson(await resolveAloy(slug));
+    }
+    return aloyJson({ ok: false, error: "AloyTV route not found" }, 404);
+  } catch (error) {
+    return aloyJson({ ok: false, error: error?.message || "AloyTV upstream error" }, 502);
+  }
+}
