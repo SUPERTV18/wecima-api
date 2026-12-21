@@ -81,3 +81,45 @@ Every push to `main` deploys the Worker.
 - Cloudflare Workers are not a general-purpose 24/7 media relay. Streaming limits,
   source host restrictions, upstream anti-bot rules, and terms of service may affect
   playback. Test with a source you are authorized to access.
+
+
+## FLASH TV Gate (integrated)
+
+The supplied Python WSGI implementation has been ported to
+`src/flash-gate.js` and mounted separately from the existing WeCima and
+AloyTV handlers.
+
+### Required D1 setup
+
+1. Create a Cloudflare D1 database named `flash-tv-gate`.
+2. Execute `flash-schema.sql` on that database.
+3. Add the following binding to `wrangler.toml`, replacing the database ID:
+
+```toml
+[[d1_databases]]
+binding = "FLASH_DB"
+database_name = "flash-tv-gate"
+database_id = "PASTE_YOUR_D1_DATABASE_ID"
+```
+
+4. Add Worker secrets `FLASH_SECRET_KEY`, `FLASH_ADMIN_TOKEN`, and
+   `FLASH_CLIENT_SECRET`. Optional settings: `FLASH_APP_PACKAGE`,
+   `FLASH_CERT_SHA256`, `FLASH_REQUIRE_ATTEST`, `FLASH_AD_UNLOCK`,
+   `FLASH_KILL_ON_TAMPER`, and `FLASH_PUBLIC_BASE`.
+
+### FLASH routes
+
+- `GET /healthz`
+- `POST /api/v1/attest`
+- `GET /api/v1/config`
+- `POST /api/v1/telemetry`
+- `GET /api/v1/play/{slug}/master.m3u8`
+- `GET /api/v1/play/{slug}/v/{index}.m3u8`
+- `GET /api/v1/play/{slug}/key.bin`
+- `GET /api/v1/ad/{slug}/{index}.ts`
+- `GET /admin` and `/admin/api/*`
+
+The local Python CLI and filesystem-based `pack` command are not available in
+the Cloudflare Worker runtime. Device/session management, HLS ad insertion,
+key gating, telemetry, and admin stream/device APIs are implemented in the
+Worker module.
