@@ -1,4 +1,5 @@
 import { handleAloyTV, resolveAloy } from "./aloytv.js";
+import { handleFlashGate } from "./flash-gate.js";
 
 /**
  * WeCima API bridge for Cloudflare Workers.
@@ -282,6 +283,8 @@ async function makePlayResponse(kind, realid, env, requestUrl) {
 }
 
 async function handle(request, env) {
+  const flashResponse = await handleFlashGate(request, env);
+  if (flashResponse) return flashResponse;
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
