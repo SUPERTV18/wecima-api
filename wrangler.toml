@@ -8,3 +8,8 @@ API_USER_AGENT = "okhttp/4.12.0"
 API_DEVICE_NAME = "Cloudflare Worker"
 # After deployment, set PUBLIC_BASE_URL to your actual workers.dev or custom domain.
 PUBLIC_BASE_URL = "https://stv.we-cima.workers.dev"
+
+[[d1_databases]]
+binding = "FLASH_DB"
+database_name = "flash-tv-gate"
+database_id = "778b69fe-2c23-4728-a42a-bbb0d0bca7b5"
