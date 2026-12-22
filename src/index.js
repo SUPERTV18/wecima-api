@@ -18,7 +18,7 @@ import { handleFlashGate } from "./flash-gate.js";
  * MP4 bytes or rewrites HLS playlists so every segment/key is proxied too.
  */
 
-const API_BASE = "https://wecima.services/api.php";
+const API_BASE = "https://wecima.bar/api.php";
 const DEFAULT_UA = "okhttp/4.12.0";
 const TOKEN_TTL_SECONDS = 60 * 60;
 
