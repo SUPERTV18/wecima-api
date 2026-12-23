@@ -251,7 +251,7 @@ async function rewriteUriAttributes(line, base, ua, env, referer = "") {
   for (const match of matches) {
     const absolute = absoluteUrl(match[1], base);
     if (!absolute) continue;
-    const token = await makeProxyToken(absolute, ua, env, referer || env.STREAM_REFERER || "https://wecima.services/");
+    const token = await makeProxyToken(absolute, ua, env, referer || env.STREAM_REFERER || "https://wecima.bar/");
     output = output.replace(match[0], `URI="/proxy?t=${encodeURIComponent(token)}"`);
   }
   return output;
@@ -268,7 +268,7 @@ async function makePlayResponse(kind, realid, env, requestUrl) {
   const stream = await apiGet({ action: "stream", realid }, env);
   if (!stream.url) return errorJson("لم يتم العثور على رابط تشغيل", 404);
 
-  const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "https://wecima.services/";
+  const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "https://wecima.bar/";
   const token = await makeProxyToken(stream.url, stream.user_agent || "", env, referer);
   const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : new URL(requestUrl).origin;
   const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}`;
