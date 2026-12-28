@@ -241,7 +241,7 @@ async function proxyRequest(request, token, env) {
 
       // Rewrite URI="..." attributes used by encryption keys and alternate tracks.
       if (trimmed.startsWith("#")) {
-        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, payload.r || "");
+        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, payload.r || "", incoming.origin);
         rewritten.push(replaced);
       } else {
         const absolute = absoluteUrl(trimmed, target.toString());
@@ -249,7 +249,7 @@ async function proxyRequest(request, token, env) {
           rewritten.push(line);
         } else {
           const childToken = await makeProxyToken(absolute, payload.a, env, payload.r);
-          rewritten.push(`/proxy?t=${encodeURIComponent(childToken)}`);
+          rewritten.push(new URL(`/proxy?t=${encodeURIComponent(childToken)}`, incoming.origin).toString());
         }
       }
     }
@@ -289,7 +289,7 @@ async function proxyRequest(request, token, env) {
   });
 }
 
-async function rewriteUriAttributes(line, base, ua, env, referer = "") {
+async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrigin = "") {
   const matches = [...line.matchAll(/URI="([^"]+)"/g)];
   if (!matches.length) return line;
   let output = line;
@@ -297,7 +297,8 @@ async function rewriteUriAttributes(line, base, ua, env, referer = "") {
     const absolute = absoluteUrl(match[1], base);
     if (!absolute) continue;
     const token = await makeProxyToken(absolute, ua, env, referer || env.STREAM_REFERER || "https://wecima.bar/");
-    output = output.replace(match[0], `URI="/proxy?t=${encodeURIComponent(token)}"`);
+    const proxyUrl = new URL(`/proxy?t=${encodeURIComponent(token)}`, proxyOrigin || new URL(base).origin).toString();
+    output = output.replace(match[0], `URI="${proxyUrl}"`);
   }
   return output;
 }
@@ -338,7 +339,7 @@ async function handle(request, env) {
   }
 
   const url = new URL(request.url);
-  const path = url.pathname;
+  const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path === "/aloytv" || path.startsWith("/aloy/")) return await handleAloyTV(request);
 
   try {
@@ -481,7 +482,7 @@ async function handle(request, env) {
     const playEpisode = path.match(/^\/play\/episode\/([^/]+)$/);
     if (playEpisode) return await makePlayResponse("episode", decodeURIComponent(playEpisode[1]), env, request.url);
 
-    if (path === "/proxy") {
+    if (path === "/proxy" || path.endsWith("/proxy")) {
       return await proxyRequest(request, url.searchParams.get("t"), env);
     }
 
