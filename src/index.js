@@ -201,8 +201,7 @@ async function proxyRequest(request, token, env) {
       }
     }
 
-    // If the source still returns 520, make one final compatibility attempt
-    // using a standard browser UA while retaining the signed Referer and Range.
+    // Try a standard browser UA while retaining the signed Referer and Range.
     if (upstream.status === 520) {
       const browserHeaders = new Headers(headers);
       browserHeaders.delete("Origin");
@@ -217,6 +216,26 @@ async function proxyRequest(request, token, env) {
         retryMode = browserResponse.status === 520 ? "browser-ua-still-520" : "browser-ua";
       } catch {
         retryMode = "browser-ua-failed";
+      }
+    }
+
+    // Final compatibility probe: some media edges reject a Referer header.
+    // Keep the browser UA and Range, but omit both Origin and Referer.
+    if (upstream.status === 520) {
+      const noReferrerHeaders = new Headers(headers);
+      noReferrerHeaders.delete("Origin");
+      noReferrerHeaders.delete("Referer");
+      noReferrerHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+      try {
+        const noReferrerResponse = await fetch(target.toString(), {
+          ...fetchOptions,
+          headers: noReferrerHeaders,
+          signal: AbortSignal.timeout(30000),
+        });
+        upstream = noReferrerResponse;
+        retryMode = noReferrerResponse.status === 520 ? "browser-ua-no-referrer-still-520" : "browser-ua-no-referrer";
+      } catch {
+        retryMode = "browser-ua-no-referrer-failed";
       }
     }
   } catch (err) {
