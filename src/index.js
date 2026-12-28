@@ -225,7 +225,31 @@ async function proxyRequest(request, token, env) {
     });
   }
 
+  const debugMode = incoming.searchParams.get("debug") === "1";
+  if (debugMode && !upstream.ok) {
+    const rawBody = await upstream.text().catch(() => "");
+    const safeBody = rawBody
+      .replace(/https?:\/\/[^\s"'<>]+/gi, "[URL hidden]")
+      .replace(/[A-Za-z0-9_-]{80,}/g, "[long value hidden]")
+      .replace(/([?&](?:token|sig|psig|key|auth|expires|exp)=)[^&\s]+/gi, "$1[hidden]")
+      .replace(/\s+/g, " ")
+      .slice(0, 700);
+    return json({
+      ok: false,
+      diagnostic: true,
+      upstream_status: upstream.status,
+      upstream_status_text: upstream.statusText || "",
+      upstream_host: target.hostname,
+      upstream_server: upstream.headers.get("Server") || "",
+      upstream_ray: upstream.headers.get("CF-Ray") || "",
+      upstream_content_type: upstream.headers.get("Content-Type") || "",
+      retry_mode: retryMode,
+      body_excerpt: safeBody || "(empty)"
+    }, 200, { "Cache-Control": "no-store" });
+  }
+
   const contentType = (upstream.headers.get("Content-Type") || "").toLowerCase();
+  const debugSuffix = debugMode ? "&debug=1" : "";
   const isPlaylist = contentType.includes("mpegurl") ||
     /\.m3u8(?:$|[?#])/i.test(target.pathname + target.search);
 
@@ -241,7 +265,7 @@ async function proxyRequest(request, token, env) {
 
       // Rewrite URI="..." attributes used by encryption keys and alternate tracks.
       if (trimmed.startsWith("#")) {
-        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, payload.r || "", incoming.origin);
+        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, payload.r || "", incoming.origin, debugMode);
         rewritten.push(replaced);
       } else {
         const absolute = absoluteUrl(trimmed, target.toString());
@@ -249,7 +273,7 @@ async function proxyRequest(request, token, env) {
           rewritten.push(line);
         } else {
           const childToken = await makeProxyToken(absolute, payload.a, env, payload.r);
-          rewritten.push(new URL(`/proxy?t=${encodeURIComponent(childToken)}`, incoming.origin).toString());
+          rewritten.push(new URL(`/proxy?t=${encodeURIComponent(childToken)}${debugSuffix}`, incoming.origin).toString());
         }
       }
     }
@@ -289,7 +313,7 @@ async function proxyRequest(request, token, env) {
   });
 }
 
-async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrigin = "") {
+async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrigin = "", debugMode = false) {
   const matches = [...line.matchAll(/URI="([^"]+)"/g)];
   if (!matches.length) return line;
   let output = line;
@@ -297,7 +321,7 @@ async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrig
     const absolute = absoluteUrl(match[1], base);
     if (!absolute) continue;
     const token = await makeProxyToken(absolute, ua, env, referer || env.STREAM_REFERER || "https://wecima.bar/");
-    const proxyUrl = new URL(`/proxy?t=${encodeURIComponent(token)}`, proxyOrigin || new URL(base).origin).toString();
+    const proxyUrl = new URL(`/proxy?t=${encodeURIComponent(token)}${debugMode ? "&debug=1" : ""}`, proxyOrigin || new URL(base).origin).toString();
     output = output.replace(match[0], `URI="${proxyUrl}"`);
   }
   return output;
@@ -317,7 +341,8 @@ async function makePlayResponse(kind, realid, env, requestUrl) {
   const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "https://wecima.bar/";
   const token = await makeProxyToken(stream.url, stream.user_agent || "", env, referer);
   const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : new URL(requestUrl).origin;
-  const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}`;
+  const debugSuffix = new URL(requestUrl).searchParams.get("debug") === "1" ? "&debug=1" : "";
+  const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}${debugSuffix}`;
 
   return new Response(null, {
     status: 302,
