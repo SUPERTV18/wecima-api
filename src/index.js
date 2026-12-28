@@ -251,6 +251,29 @@ async function proxyRequest(request, token, env) {
         retryMode = "browser-ua-no-referrer-failed";
       }
     }
+
+    // Some media edges only serve segment bodies when the request is ranged.
+    // Probe from byte zero only when the player did not supply its own Range.
+    if (upstream.status === 520 && !range) {
+      const rangeHeaders = new Headers(headers);
+      rangeHeaders.delete("Origin");
+      rangeHeaders.delete("Referer");
+      rangeHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+      rangeHeaders.set("Range", "bytes=0-");
+      rangeHeaders.set("Cache-Control", "no-cache");
+      rangeHeaders.set("Pragma", "no-cache");
+      try {
+        const rangeResponse = await fetch(target.toString(), {
+          ...fetchOptions,
+          headers: rangeHeaders,
+          signal: AbortSignal.timeout(30000),
+        });
+        upstream = rangeResponse;
+        retryMode = rangeResponse.status === 520 ? "range-zero-still-520" : "range-zero";
+      } catch {
+        retryMode = "range-zero-failed";
+      }
+    }
   } catch (err) {
     return new Response(`Upstream fetch failed: ${err.message}`, {
       status: 502, headers: corsHeaders({ "Content-Type": "text/plain; charset=utf-8" })
