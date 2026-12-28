@@ -159,6 +159,19 @@ async function proxyRequest(request, token, env) {
 
   const incoming = new URL(request.url);
   const target = new URL(payload.u);
+
+  // Optional client-side fallback: let the player request this signed media URL
+  // directly instead of making the Worker fetch the segment.
+  if (incoming.searchParams.get("direct") === "1") {
+    return new Response(null, {
+      status: 302,
+      headers: corsHeaders({
+        "Location": target.toString(),
+        "Cache-Control": "no-store",
+      }),
+    });
+  }
+
   const headers = new Headers({
     "User-Agent": payload.a || DEFAULT_UA,
     "Accept": "*/*",
@@ -329,6 +342,8 @@ async function proxyRequest(request, token, env) {
       }, 200, { "Cache-Control": "no-store" });
     }
 
+    const directSegments = incoming.searchParams.get("fallback") === "redirect";
+    const directSuffix = directSegments ? "&direct=1" : "";
     const rewritten = [];
     for (const line of playlist.split(/\r?\n/)) {
       const trimmed = line.trim();
@@ -339,7 +354,7 @@ async function proxyRequest(request, token, env) {
 
       // Rewrite URI="..." attributes used by encryption keys and alternate tracks.
       if (trimmed.startsWith("#")) {
-        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, `${target.origin}/`, incoming.origin, debugMode);
+        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, `${target.origin}/`, incoming.origin, debugMode, directSegments);
         rewritten.push(replaced);
       } else {
         const absolute = absoluteUrl(trimmed, target.toString());
@@ -347,7 +362,7 @@ async function proxyRequest(request, token, env) {
           rewritten.push(line);
         } else {
           const childToken = await makeProxyToken(absolute, payload.a, env, `${target.origin}/`);
-          rewritten.push(new URL(`/proxy?t=${encodeURIComponent(childToken)}${debugSuffix}`, incoming.origin).toString());
+          rewritten.push(new URL(`/proxy?t=${encodeURIComponent(childToken)}${debugSuffix}${directSuffix}`, incoming.origin).toString());
         }
       }
     }
@@ -387,7 +402,7 @@ async function proxyRequest(request, token, env) {
   });
 }
 
-async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrigin = "", debugMode = false) {
+async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrigin = "", debugMode = false, directMode = false) {
   const matches = [...line.matchAll(/URI="([^"]+)"/g)];
   if (!matches.length) return line;
   let output = line;
@@ -395,7 +410,7 @@ async function rewriteUriAttributes(line, base, ua, env, referer = "", proxyOrig
     const absolute = absoluteUrl(match[1], base);
     if (!absolute) continue;
     const token = await makeProxyToken(absolute, ua, env, referer || env.STREAM_REFERER || "https://wecima.bar/");
-    const proxyUrl = new URL(`/proxy?t=${encodeURIComponent(token)}${debugMode ? "&debug=1" : ""}`, proxyOrigin || new URL(base).origin).toString();
+    const proxyUrl = new URL(`/proxy?t=${encodeURIComponent(token)}${debugMode ? "&debug=1" : ""}${directMode ? "&direct=1" : ""}`, proxyOrigin || new URL(base).origin).toString();
     output = output.replace(match[0], `URI="${proxyUrl}"`);
   }
   return output;
@@ -415,8 +430,10 @@ async function makePlayResponse(kind, realid, env, requestUrl) {
   const referer = stream.referer || stream.referrer || stream.ref || env.STREAM_REFERER || "https://wecima.bar/";
   const token = await makeProxyToken(stream.url, stream.user_agent || "", env, referer);
   const playOrigin = env.PUBLIC_BASE_URL ? new URL(env.PUBLIC_BASE_URL).origin : new URL(requestUrl).origin;
-  const debugSuffix = new URL(requestUrl).searchParams.get("debug") === "1" ? "&debug=1" : "";
-  const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}${debugSuffix}`;
+  const requestParams = new URL(requestUrl).searchParams;
+  const debugSuffix = requestParams.get("debug") === "1" ? "&debug=1" : "";
+  const fallbackSuffix = requestParams.get("fallback") === "redirect" ? "&fallback=redirect" : "";
+  const playUrl = `${playOrigin}/proxy?t=${encodeURIComponent(token)}${debugSuffix}${fallbackSuffix}`;
 
   return new Response(null, {
     status: 302,
