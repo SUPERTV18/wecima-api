@@ -174,13 +174,39 @@ async function proxyRequest(request, token, env) {
   }
 
   let upstream;
+  let retryMode = "none";
   try {
-    upstream = await fetch(target.toString(), {
+    const fetchOptions = {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       headers,
       redirect: "follow",
       signal: AbortSignal.timeout(30000),
-    });
+    };
+    upstream = await fetch(target.toString(), fetchOptions);
+
+    // Some media CDNs return Cloudflare 520 when an Origin header is present.
+    // Retry only that failure once, keeping the exact User-Agent, Referer and
+    // Range headers while omitting Origin.
+    if (upstream.status === 520 && headers.has("Origin")) {
+      const retryHeaders = new Headers(headers);
+      retryHeaders.delete("Origin");
+      try {
+        const retryResponse = await fetch(target.toString(), {
+          ...fetchOptions,
+          headers: retryHeaders,
+          signal: AbortSignal.timeout(30000),
+        });
+        if (retryResponse.ok || retryResponse.status !== 520) {
+          upstream = retryResponse;
+          retryMode = "without-origin";
+        } else {
+          upstream = retryResponse;
+          retryMode = "without-origin-still-520";
+        }
+      } catch {
+        retryMode = "without-origin-failed";
+      }
+    }
   } catch (err) {
     return new Response(`Upstream fetch failed: ${err.message}`, {
       status: 502, headers: corsHeaders({ "Content-Type": "text/plain; charset=utf-8" })
@@ -236,6 +262,7 @@ async function proxyRequest(request, token, env) {
     "X-Proxy-Upstream-Server": upstreamServer,
     "X-Proxy-Upstream-Ray": upstreamRay,
     "X-Proxy-Upstream-Type": upstreamType,
+    "X-Proxy-Retry": retryMode,
   });
   // Do not forward Content-Length: Workers may transparently decode an
   // upstream response, making the origin length incorrect for the body sent
