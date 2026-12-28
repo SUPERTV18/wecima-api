@@ -354,7 +354,7 @@ async function proxyRequest(request, token, env) {
           }
         });
       const firstSegmentUrl = absoluteUrl(firstMediaLine, target.toString());
-      const segmentReferer = `${target.origin}/`;
+      const segmentReferer = payload.r || `${target.origin}/`;
       const segmentToken = await makeProxyToken(firstSegmentUrl, payload.a, env, segmentReferer);
       const segmentRequestUrl = new URL(`/proxy?t=${encodeURIComponent(segmentToken)}&debug=1`, incoming.origin);
       const segmentResponse = await proxyRequest(
@@ -402,14 +402,14 @@ async function proxyRequest(request, token, env) {
 
       // Rewrite URI="..." attributes used by encryption keys and alternate tracks.
       if (trimmed.startsWith("#")) {
-        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, `${target.origin}/`, incoming.origin, debugMode, directSegments);
+        const replaced = await rewriteUriAttributes(line, target.toString(), payload.a, env, payload.r || `${target.origin}/`, incoming.origin, debugMode, directSegments);
         rewritten.push(replaced);
       } else {
         const absolute = absoluteUrl(trimmed, target.toString());
         if (!absolute) {
           rewritten.push(line);
         } else {
-          const childToken = await makeProxyToken(absolute, payload.a, env, `${target.origin}/`);
+          const childToken = await makeProxyToken(absolute, payload.a, env, payload.r || `${target.origin}/`);
           rewritten.push(new URL(`/proxy?t=${encodeURIComponent(childToken)}${debugSuffix}${directSuffix}`, incoming.origin).toString());
         }
       }
