@@ -162,6 +162,9 @@ async function proxyRequest(request, token, env) {
   const headers = new Headers({
     "User-Agent": payload.a || DEFAULT_UA,
     "Accept": "*/*",
+    // Ask the media origin for uncompressed bytes so streamed segment lengths
+    // cannot become inconsistent after Cloudflare transparently decompresses.
+    "Accept-Encoding": "identity",
   });
   const range = request.headers.get("Range");
   if (range) headers.set("Range", range);
@@ -234,7 +237,10 @@ async function proxyRequest(request, token, env) {
     "X-Proxy-Upstream-Ray": upstreamRay,
     "X-Proxy-Upstream-Type": upstreamType,
   });
-  for (const name of ["Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"]) {
+  // Do not forward Content-Length: Workers may transparently decode an
+  // upstream response, making the origin length incorrect for the body sent
+  // to HLS.js. Let the runtime frame the streamed response itself.
+  for (const name of ["Content-Range", "Accept-Ranges", "Last-Modified", "ETag"]) {
     const value = upstream.headers.get(name);
     if (value) outHeaders[name] = value;
   }
