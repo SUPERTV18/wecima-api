@@ -240,6 +240,8 @@ async function proxyRequest(request, token, env) {
       upstream_status: upstream.status,
       upstream_status_text: upstream.statusText || "",
       upstream_host: target.hostname,
+      final_host: (() => { try { return new URL(upstream.url || target.toString()).hostname; } catch { return target.hostname; } })(),
+      redirected: Boolean(upstream.redirected),
       upstream_server: upstream.headers.get("Server") || "",
       upstream_ray: upstream.headers.get("CF-Ray") || "",
       upstream_content_type: upstream.headers.get("Content-Type") || "",
