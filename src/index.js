@@ -255,6 +255,56 @@ async function proxyRequest(request, token, env) {
 
   if (isPlaylist && request.method !== "HEAD") {
     const playlist = await upstream.text();
+
+    // In diagnostic mode, automatically probe the first media segment.
+    if (debugMode) {
+      const firstMediaLine = playlist.split(/\r?\n/)
+        .map(line => line.trim())
+        .find(line => line && !line.startsWith("#") && !/\.m3u8(?:$|[?#])/i.test(line));
+      if (!firstMediaLine) {
+        return json({
+          ok: false,
+          diagnostic: true,
+          stage: "playlist",
+          playlist_status: upstream.status,
+          playlist_host: target.hostname,
+          message: "No media segment URL was found in this playlist."
+        }, 200, { "Cache-Control": "no-store" });
+      }
+
+      const firstSegmentUrl = absoluteUrl(firstMediaLine, target.toString());
+      const segmentToken = await makeProxyToken(firstSegmentUrl, payload.a, env, payload.r);
+      const segmentRequestUrl = new URL(`/proxy?t=${encodeURIComponent(segmentToken)}&debug=1`, incoming.origin);
+      const segmentResponse = await proxyRequest(
+        new Request(segmentRequestUrl.toString(), { method: "GET", headers: request.headers }),
+        segmentToken,
+        env
+      );
+      const segmentType = segmentResponse.headers.get("Content-Type") || "";
+      let segmentDiagnostic = null;
+      if (segmentType.includes("application/json")) {
+        segmentDiagnostic = await segmentResponse.json().catch(() => null);
+      } else {
+        try { await segmentResponse.body?.cancel(); } catch {}
+      }
+      return json({
+        ok: segmentResponse.ok && !segmentDiagnostic,
+        diagnostic: true,
+        stage: "first-segment",
+        playlist_status: upstream.status,
+        playlist_host: target.hostname,
+        segment_status: segmentDiagnostic?.upstream_status ?? segmentResponse.status,
+        segment_host: segmentDiagnostic?.upstream_host || firstSegmentUrl.hostname,
+        segment_server: segmentDiagnostic?.upstream_server || segmentResponse.headers.get("X-Proxy-Upstream-Server") || "",
+        segment_ray: segmentDiagnostic?.upstream_ray || segmentResponse.headers.get("X-Proxy-Upstream-Ray") || "",
+        segment_content_type: segmentDiagnostic?.upstream_content_type || segmentResponse.headers.get("Content-Type") || "",
+        retry_mode: segmentDiagnostic?.retry_mode || segmentResponse.headers.get("X-Proxy-Retry") || "none",
+        body_excerpt: segmentDiagnostic?.body_excerpt || "",
+        message: segmentDiagnostic ? "The first media segment failed; upstream details are shown." :
+          (segmentResponse.ok ? "The first media segment responded successfully." : "The first media segment request failed.")
+      }, 200, { "Cache-Control": "no-store" });
+    }
+
     const rewritten = [];
     for (const line of playlist.split(/\r?\n/)) {
       const trimmed = line.trim();
