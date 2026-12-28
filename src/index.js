@@ -27,7 +27,7 @@ function corsHeaders(extra = {}) {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Range, Authorization",
-    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, X-Proxy-Upstream-Host, X-Proxy-Upstream-Server, X-Proxy-Upstream-Ray, X-Proxy-Upstream-Type",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, X-Proxy-Upstream-Host, X-Proxy-Upstream-Server, X-Proxy-Upstream-Ray, X-Proxy-Upstream-Type, X-Proxy-Retry",
     ...extra,
   };
 }
@@ -184,27 +184,39 @@ async function proxyRequest(request, token, env) {
     };
     upstream = await fetch(target.toString(), fetchOptions);
 
-    // Some media CDNs return Cloudflare 520 when an Origin header is present.
-    // Retry only that failure once, keeping the exact User-Agent, Referer and
-    // Range headers while omitting Origin.
-    if (upstream.status === 520 && headers.has("Origin")) {
-      const retryHeaders = new Headers(headers);
-      retryHeaders.delete("Origin");
+    // Retry 520 responses with progressively less restrictive request headers.
+    // Keep the source-provided UA first; some CDNs require it for signed media.
+    if (upstream.status === 520) {
+      const noOriginHeaders = new Headers(headers);
+      noOriginHeaders.delete("Origin");
       try {
-        const retryResponse = await fetch(target.toString(), {
+        upstream = await fetch(target.toString(), {
           ...fetchOptions,
-          headers: retryHeaders,
+          headers: noOriginHeaders,
           signal: AbortSignal.timeout(30000),
         });
-        if (retryResponse.ok || retryResponse.status !== 520) {
-          upstream = retryResponse;
-          retryMode = "without-origin";
-        } else {
-          upstream = retryResponse;
-          retryMode = "without-origin-still-520";
-        }
+        retryMode = "without-origin";
       } catch {
         retryMode = "without-origin-failed";
+      }
+    }
+
+    // If the source still returns 520, make one final compatibility attempt
+    // using a standard browser UA while retaining the signed Referer and Range.
+    if (upstream.status === 520) {
+      const browserHeaders = new Headers(headers);
+      browserHeaders.delete("Origin");
+      browserHeaders.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+      try {
+        const browserResponse = await fetch(target.toString(), {
+          ...fetchOptions,
+          headers: browserHeaders,
+          signal: AbortSignal.timeout(30000),
+        });
+        upstream = browserResponse;
+        retryMode = browserResponse.status === 520 ? "browser-ua-still-520" : "browser-ua";
+      } catch {
+        retryMode = "browser-ua-failed";
       }
     }
   } catch (err) {
