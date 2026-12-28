@@ -298,6 +298,8 @@ async function proxyRequest(request, token, env) {
         playlist_host: target.hostname,
         segment_status: segmentDiagnostic?.upstream_status ?? segmentResponse.status,
         segment_host: segmentDiagnostic?.upstream_host || firstSegmentUrl.hostname,
+        segment_final_host: segmentDiagnostic?.final_host || "",
+        segment_redirected: segmentDiagnostic?.redirected ?? false,
         segment_server: segmentDiagnostic?.upstream_server || segmentResponse.headers.get("X-Proxy-Upstream-Server") || "",
         segment_ray: segmentDiagnostic?.upstream_ray || segmentResponse.headers.get("X-Proxy-Upstream-Ray") || "",
         segment_content_type: segmentDiagnostic?.upstream_content_type || segmentResponse.headers.get("Content-Type") || "",
