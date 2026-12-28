@@ -329,6 +329,30 @@ async function proxyRequest(request, token, env) {
         }, 200, { "Cache-Control": "no-store" });
       }
 
+      // Return a safe structural preview of the source playlist for diagnosis.
+      // Strip every query string so signed URLs and access tokens are never exposed.
+      const playlistPreview = playlist.split(/\\r?\\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+        .slice(0, 15)
+        .map(line => {
+          if (line.startsWith("#")) {
+            return line.replace(/URI="([^"]+)"/g, (_match, uri) => {
+              try {
+                const parsed = new URL(uri, target.toString());
+                return `URI="${parsed.origin}${parsed.pathname}"`;
+              } catch {
+                return 'URI="[invalid-uri]"';
+              }
+            });
+          }
+          try {
+            const parsed = new URL(line, target.toString());
+            return `${parsed.origin}${parsed.pathname}`;
+          } catch {
+            return "[unparseable-playlist-line]";
+          }
+        });
       const firstSegmentUrl = absoluteUrl(firstMediaLine, target.toString());
       const segmentReferer = `${target.origin}/`;
       const segmentToken = await makeProxyToken(firstSegmentUrl, payload.a, env, segmentReferer);
@@ -351,6 +375,7 @@ async function proxyRequest(request, token, env) {
         stage: "first-segment",
         playlist_status: upstream.status,
         playlist_host: target.hostname,
+        playlist_preview: playlistPreview,
         segment_status: segmentDiagnostic?.upstream_status ?? segmentResponse.status,
         segment_host: segmentDiagnostic?.upstream_host || firstSegmentUrl.hostname,
         segment_final_host: segmentDiagnostic?.final_host || "",
